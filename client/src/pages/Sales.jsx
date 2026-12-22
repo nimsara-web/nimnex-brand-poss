@@ -4,7 +4,7 @@ import api from '../api/axios';
 import toast from 'react-hot-toast';
 import {
   Search,
-  ReceiptText,
+  Receipt,
   Eye,
   RotateCcw,
   Calendar,
@@ -60,7 +60,6 @@ export default function Sales() {
   };
 
   const symbol = settings.currencySymbol || 'KSh';
-
   const total = sales.filter((s) => s.status !== 'refunded').reduce((a, b) => a + b.grandTotal, 0);
 
   return (
@@ -70,7 +69,6 @@ export default function Sales() {
         <p className="text-gray-400 text-sm mt-1">Search invoices, view transactions, reprint and refund</p>
       </div>
 
-      {/* Filters */}
       <div className="card p-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="relative">
@@ -111,7 +109,6 @@ export default function Sales() {
         </div>
       </div>
 
-      {/* Table */}
       <div className="card overflow-hidden">
         {loading ? (
           <div className="py-16 flex justify-center">
@@ -136,7 +133,7 @@ export default function Sales() {
                 {sales.length === 0 ? (
                   <tr>
                     <td colSpan="8" className="text-center py-12 text-gray-500">
-                      <ReceiptText className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                      <Receipt className="w-12 h-12 mx-auto mb-3 opacity-30" />
                       No sales found
                     </td>
                   </tr>
