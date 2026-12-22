@@ -10,7 +10,7 @@ import {
   ShoppingBag,
   ArrowUpRight,
   AlertTriangle,
-  ReceiptText,
+  Receipt,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -74,7 +74,6 @@ export default function Dashboard() {
         </Link>
       </div>
 
-      {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {statCard(
           <DollarSign className="w-5 h-5 text-white" />,
@@ -109,11 +108,10 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Recent sales */}
         <div className="card p-6 xl:col-span-2">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-bold flex items-center gap-2">
-              <ReceiptText className="w-5 h-5 text-electric-400" /> Recent Sales
+              <Receipt className="w-5 h-5 text-electric-400" /> Recent Sales
             </h3>
             <Link
               to="/sales"
@@ -173,7 +171,6 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* Low stock */}
         <div className="card p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-bold flex items-center gap-2">
