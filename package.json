@@ -11,7 +11,7 @@
     "dev:client": "cd client && npm run dev"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": "18.x"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
