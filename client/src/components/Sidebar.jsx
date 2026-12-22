@@ -3,7 +3,7 @@ import {
   LayoutDashboard,
   ShoppingCart,
   Package,
-  ReceiptText,
+  Receipt,
   Users,
   Wallet,
   BarChart3,
@@ -19,7 +19,7 @@ const links = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/pos', label: 'Point of Sale', icon: ShoppingCart },
   { to: '/products', label: 'Products', icon: Package },
-  { to: '/sales', label: 'Sales History', icon: ReceiptText },
+  { to: '/sales', label: 'Sales History', icon: Receipt },
   { to: '/customers', label: 'Customers', icon: Users },
   { to: '/expenses', label: 'Expenses & Cashbook', icon: Wallet },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
@@ -38,7 +38,6 @@ export default function Sidebar({ open, onClose }) {
 
   return (
     <>
-      {/* Mobile backdrop */}
       {open && (
         <div
           onClick={onClose}
