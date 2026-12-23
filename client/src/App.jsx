@@ -13,6 +13,8 @@ import Reports from './pages/Reports';
 import Settings from './pages/Settings';
 import Bank from './pages/Bank';
 import Suppliers from './pages/Suppliers';
+import Journal from './pages/Journal';
+import Barcodes from './pages/Barcodes';
 
 const Protected = ({ children }) => {
   const { user, loading } = useAuth();
@@ -28,9 +30,7 @@ const AdminRoute = ({ children }) => {
   if (user.role !== 'admin') {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center animate-fade-in">
-        <div className="w-16 h-16 rounded-2xl bg-red-500/20 flex items-center justify-center mb-4">
-          <span className="text-3xl">🔒</span>
-        </div>
+        <div className="w-16 h-16 rounded-2xl bg-red-500/20 flex items-center justify-center mb-4"><span className="text-3xl">🔒</span></div>
         <h2 className="text-2xl font-bold mb-2">Access Denied</h2>
         <p className="text-gray-400 text-sm mb-6">This page is only for administrators.</p>
         <a href="/" className="btn-primary">Back to Dashboard</a>
@@ -62,6 +62,8 @@ export default function App() {
         <Route path="expenses" element={<Expenses />} />
         <Route path="bank" element={<Bank />} />
         <Route path="suppliers" element={<Suppliers />} />
+        <Route path="journal" element={<Journal />} />
+        <Route path="barcodes" element={<Barcodes />} />
         <Route path="reports" element={<AdminRoute><Reports /></AdminRoute>} />
         <Route path="settings" element={<AdminRoute><Settings /></AdminRoute>} />
       </Route>
