@@ -4,13 +4,14 @@ const Product = require('../models/Product');
 const Customer = require('../models/Customer');
 const StockMovement = require('../models/StockMovement');
 const Payment = require('../models/Payment');
+const BankAccount = require('../models/BankAccount');
+const BankTransaction = require('../models/BankTransaction');
 const { protect } = require('../middleware/auth');
 const { generateInvoiceNo } = require('../utils/invoice');
 
 const router = express.Router();
 router.use(protect);
 
-// GET /api/sales
 router.get('/', async (req, res) => {
   try {
     const { search, from, to, limit } = req.query;
@@ -29,21 +30,20 @@ router.get('/', async (req, res) => {
     const sales = await Sale.find(query).sort({ createdAt: -1 }).limit(Number(limit) || 200);
     res.json(sales);
   } catch (err) {
-    res.status(500).json({ message: 'Failed to load sales', error: err.message });
+    res.status(500).json({ message: 'Failed', error: err.message });
   }
 });
 
 router.get('/:id', async (req, res) => {
   try {
-    const sale = await Sale.findById(req.params.id);
+    const sale = await Sale.findById(req.params.id).populate('bankAccount', 'bankName accountName');
     if (!sale) return res.status(404).json({ message: 'Sale not found' });
     res.json(sale);
   } catch (err) {
-    res.status(500).json({ message: 'Failed to load sale', error: err.message });
+    res.status(500).json({ message: 'Failed', error: err.message });
   }
 });
 
-// POST /api/sales
 router.post('/', async (req, res) => {
   try {
     const {
@@ -54,6 +54,7 @@ router.post('/', async (req, res) => {
       paidAmount = 0,
       customerId = null,
       customerName = 'Walk-in Customer',
+      bankAccountId = null,
       note = '',
     } = req.body;
 
@@ -61,7 +62,6 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ message: 'Cart is empty' });
     }
 
-    // Validate stock
     for (const it of items) {
       if (!it.product) return res.status(400).json({ message: 'Invalid item' });
       const prod = await Product.findById(it.product);
@@ -106,7 +106,6 @@ router.post('/', async (req, res) => {
     const balanceDue = Math.max(0, grandTotal - paid);
     const changeGiven = Math.max(0, paid - grandTotal);
 
-    // ✅ Customer snapshot
     let customerSnapshot = {
       customerName: customerName || 'Walk-in Customer',
       customerPhone: '',
@@ -139,6 +138,7 @@ router.post('/', async (req, res) => {
       balanceDue,
       changeGiven,
       paymentMethod,
+      bankAccount: bankAccountId || null,
       customer: customerId || null,
       ...customerSnapshot,
       note,
@@ -146,7 +146,7 @@ router.post('/', async (req, res) => {
       status: balanceDue > 0 ? 'partial' : 'completed',
     });
 
-    // Deduct stock
+    // Stock deduction
     for (const it of processedItems) {
       await Product.findByIdAndUpdate(it.product, { $inc: { stock: -it.quantity } });
       await StockMovement.create({
@@ -158,7 +158,6 @@ router.post('/', async (req, res) => {
       });
     }
 
-    // Payment record
     if (paid > 0) {
       await Payment.create({
         sale: sale._id,
@@ -169,11 +168,25 @@ router.post('/', async (req, res) => {
       });
     }
 
-    // Credit balance
+    // ✅ Bank deposit if paymentMethod = bank
+    if (paymentMethod === 'bank' && bankAccountId && paid > 0) {
+      const acc = await BankAccount.findById(bankAccountId);
+      if (acc) {
+        acc.balance = (acc.balance || 0) + paid;
+        await acc.save();
+        await BankTransaction.create({
+          account: acc._id,
+          type: 'sale',
+          amount: paid,
+          sale: sale._id,
+          note: `Sale ${invoiceNo}`,
+          createdBy: req.user._id,
+        });
+      }
+    }
+
     if (customerId && balanceDue > 0) {
-      await Customer.findByIdAndUpdate(customerId, {
-        $inc: { outstandingBalance: balanceDue },
-      });
+      await Customer.findByIdAndUpdate(customerId, { $inc: { outstandingBalance: balanceDue } });
     }
 
     res.status(201).json(sale);
@@ -183,7 +196,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// POST /api/sales/:id/refund
 router.post('/:id/refund', async (req, res) => {
   try {
     const sale = await Sale.findById(req.params.id);
@@ -204,6 +216,23 @@ router.post('/:id/refund', async (req, res) => {
           quantity: it.quantity,
           reason: `Refund ${sale.invoiceNo}`,
           sale: sale._id,
+        });
+      }
+    }
+
+    // Reverse bank deposit if paid by bank
+    if (sale.paymentMethod === 'bank' && sale.bankAccount && sale.paidAmount > 0) {
+      const acc = await BankAccount.findById(sale.bankAccount);
+      if (acc) {
+        acc.balance = Math.max(0, (acc.balance || 0) - sale.paidAmount);
+        await acc.save();
+        await BankTransaction.create({
+          account: acc._id,
+          type: 'withdrawal',
+          amount: sale.paidAmount,
+          sale: sale._id,
+          note: `Refund ${sale.invoiceNo}`,
+          createdBy: req.user._id,
         });
       }
     }
