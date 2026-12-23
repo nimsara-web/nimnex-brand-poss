@@ -7,7 +7,6 @@ const { protect } = require('../middleware/auth');
 const router = express.Router();
 router.use(protect);
 
-// GET /api/reports/dashboard
 router.get('/dashboard', async (req, res) => {
   try {
     const now = new Date();
@@ -22,7 +21,7 @@ router.get('/dashboard', async (req, res) => {
         Sale.find({ status: { $ne: 'refunded' } }).sort({ createdAt: -1 }).limit(10),
         Product.find({
           active: true,
-          $expr: { $lte: ['$stock', '$lowStockAlert'] },
+          $expr: { $lte: ['$stock', { $ifNull: ['$lowStockAlert', 5] }] },
         }).limit(10),
         Sale.find({ status: { $ne: 'refunded' }, paymentMethod: 'cash' }),
         Expense.find(),
@@ -32,7 +31,6 @@ router.get('/dashboard', async (req, res) => {
     const monthlySales = monthSales.reduce((s, x) => s + (x.grandTotal || 0), 0);
     const monthlyExpenses = monthExpenses.reduce((s, x) => s + (x.amount || 0), 0);
 
-    // Profit = sum over items (price - purchasePrice) - discount - expenses
     let grossProfit = 0;
     for (const sale of monthSales) {
       for (const it of sale.items) {
@@ -42,7 +40,6 @@ router.get('/dashboard', async (req, res) => {
     grossProfit -= monthSales.reduce((s, x) => s + (x.discountAmount || 0), 0);
     const profit = grossProfit - monthlyExpenses;
 
-    // Cash balance (all cash received - all expenses)
     const cashIn = allCashSales.reduce((s, x) => s + (x.paidAmount || 0), 0);
     const cashOut = allExpenses.reduce((s, x) => s + (x.amount || 0), 0);
     const cashBalance = cashIn - cashOut;
@@ -66,7 +63,6 @@ router.get('/dashboard', async (req, res) => {
   }
 });
 
-// GET /api/reports/sales?from=&to=
 router.get('/sales', async (req, res) => {
   try {
     const { from, to } = req.query;
@@ -80,8 +76,7 @@ router.get('/sales', async (req, res) => {
     const total = sales.reduce((s, x) => s + x.grandTotal, 0);
     const paid = sales.reduce((s, x) => s + x.paidAmount, 0);
     const due = sales.reduce((s, x) => s + x.balanceDue, 0);
-    let cogs = 0;
-    let revenue = 0;
+    let cogs = 0, revenue = 0;
     for (const s of sales) {
       for (const it of s.items) {
         revenue += it.total;
@@ -89,22 +84,15 @@ router.get('/sales', async (req, res) => {
       }
     }
     res.json({
-      totalSales: total,
-      totalPaid: paid,
-      totalDue: due,
-      revenue,
-      cogs,
-      grossProfit: revenue - cogs,
-      count: sales.length,
-      sales,
+      totalSales: total, totalPaid: paid, totalDue: due,
+      revenue, cogs, grossProfit: revenue - cogs,
+      count: sales.length, sales,
     });
   } catch (err) {
-    console.error('Sales report error:', err);
-    res.status(500).json({ message: 'Failed to load sales report', error: err.message });
+    res.status(500).json({ message: 'Failed', error: err.message });
   }
 });
 
-// GET /api/reports/expenses?from=&to=
 router.get('/expenses', async (req, res) => {
   try {
     const { from, to } = req.query;
@@ -118,18 +106,14 @@ router.get('/expenses', async (req, res) => {
     const total = expenses.reduce((s, x) => s + x.amount, 0);
     res.json({ total, expenses });
   } catch (err) {
-    console.error('Expenses report error:', err);
-    res.status(500).json({ message: 'Failed to load expenses report', error: err.message });
+    res.status(500).json({ message: 'Failed', error: err.message });
   }
 });
 
-// GET /api/reports/stock
 router.get('/stock', async (req, res) => {
   try {
     const products = await Product.find({ active: true }).populate('category', 'name');
-    let totalCostValue = 0;
-    let totalRetailValue = 0;
-    let totalUnits = 0;
+    let totalCostValue = 0, totalRetailValue = 0, totalUnits = 0;
     for (const p of products) {
       totalCostValue += (p.purchasePrice || 0) * p.stock;
       totalRetailValue += (p.sellingPrice || 0) * p.stock;
@@ -137,8 +121,7 @@ router.get('/stock', async (req, res) => {
     }
     res.json({ totalCostValue, totalRetailValue, totalUnits, products });
   } catch (err) {
-    console.error('Stock report error:', err);
-    res.status(500).json({ message: 'Failed to load stock report', error: err.message });
+    res.status(500).json({ message: 'Failed', error: err.message });
   }
 });
 
