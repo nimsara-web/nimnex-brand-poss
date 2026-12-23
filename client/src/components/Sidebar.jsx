@@ -30,7 +30,6 @@ export default function Sidebar({ open, onClose }) {
   const { logout, user } = useAuth();
   const navigate = useNavigate();
   const isAdmin = user?.role === 'admin';
-
   const links = allLinks.filter((l) => !l.adminOnly || isAdmin);
 
   const handleLogout = () => {
@@ -42,10 +41,7 @@ export default function Sidebar({ open, onClose }) {
   return (
     <>
       {open && (
-        <div
-          onClick={onClose}
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden animate-fade-in"
-        />
+        <div onClick={onClose} className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden animate-fade-in" />
       )}
 
       <aside
@@ -65,10 +61,7 @@ export default function Sidebar({ open, onClose }) {
               <p className="text-[10px] text-gray-400 uppercase tracking-widest">Brand POS</p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="lg:hidden p-1.5 rounded-lg hover:bg-navy-700 text-gray-400"
-          >
+          <button onClick={onClose} className="lg:hidden p-1.5 rounded-lg hover:bg-navy-700 text-gray-400">
             <X className="w-5 h-5" />
           </button>
         </div>
