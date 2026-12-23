@@ -35,7 +35,13 @@ const saleSchema = new mongoose.Schema(
       default: 'cash',
     },
     customer: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null },
+
+    // ✅ Customer snapshot (invoice එකට)
     customerName: { type: String, default: 'Walk-in Customer' },
+    customerPhone: { type: String, default: '' },
+    customerEmail: { type: String, default: '' },
+    customerAddress: { type: String, default: '' },
+
     status: { type: String, enum: ['completed', 'refunded', 'partial'], default: 'completed' },
     note: { type: String, default: '' },
     soldBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
