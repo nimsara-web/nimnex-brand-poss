@@ -15,20 +15,23 @@ import {
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 
-const links = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/pos', label: 'Point of Sale', icon: ShoppingCart },
-  { to: '/products', label: 'Products', icon: Package },
-  { to: '/sales', label: 'Sales History', icon: Receipt },
-  { to: '/customers', label: 'Customers', icon: Users },
-  { to: '/expenses', label: 'Expenses & Cashbook', icon: Wallet },
-  { to: '/reports', label: 'Reports', icon: BarChart3 },
-  { to: '/settings', label: 'Settings', icon: SettingsIcon },
+const allLinks = [
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, adminOnly: false },
+  { to: '/pos', label: 'Point of Sale', icon: ShoppingCart, adminOnly: false },
+  { to: '/products', label: 'Products', icon: Package, adminOnly: false },
+  { to: '/sales', label: 'Sales History', icon: Receipt, adminOnly: false },
+  { to: '/customers', label: 'Customers', icon: Users, adminOnly: false },
+  { to: '/expenses', label: 'Expenses & Cashbook', icon: Wallet, adminOnly: false },
+  { to: '/reports', label: 'Reports', icon: BarChart3, adminOnly: true },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon, adminOnly: true },
 ];
 
 export default function Sidebar({ open, onClose }) {
   const { logout, user } = useAuth();
   const navigate = useNavigate();
+  const isAdmin = user?.role === 'admin';
+
+  const links = allLinks.filter((l) => !l.adminOnly || isAdmin);
 
   const handleLogout = () => {
     logout();
