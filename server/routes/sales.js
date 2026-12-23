@@ -8,6 +8,7 @@ const BankAccount = require('../models/BankAccount');
 const BankTransaction = require('../models/BankTransaction');
 const { protect } = require('../middleware/auth');
 const { generateInvoiceNo } = require('../utils/invoice');
+const { createJournalEntry } = require('../utils/journal');
 
 const router = express.Router();
 router.use(protect);
@@ -47,15 +48,9 @@ router.get('/:id', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const {
-      items,
-      discountType = 'none',
-      discountValue = 0,
-      paymentMethod = 'cash',
-      paidAmount = 0,
-      customerId = null,
-      customerName = 'Walk-in Customer',
-      bankAccountId = null,
-      note = '',
+      items, discountType = 'none', discountValue = 0, paymentMethod = 'cash',
+      paidAmount = 0, customerId = null, customerName = 'Walk-in Customer',
+      bankAccountId = null, note = '',
     } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {
@@ -67,9 +62,7 @@ router.post('/', async (req, res) => {
       const prod = await Product.findById(it.product);
       if (!prod) return res.status(400).json({ message: `Product not found: ${it.name}` });
       if (prod.stock < it.quantity) {
-        return res.status(400).json({
-          message: `Insufficient stock for ${prod.name} (available: ${prod.stock})`,
-        });
+        return res.status(400).json({ message: `Insufficient stock for ${prod.name} (available: ${prod.stock})` });
       }
     }
 
@@ -82,17 +75,11 @@ router.post('/', async (req, res) => {
       const lineTotal = price * quantity;
       subtotal += lineTotal;
       processedItems.push({
-        product: prod._id,
-        name: prod.name,
-        sku: prod.sku,
-        size: it.size || '',
-        color: it.color || '',
+        product: prod._id, name: prod.name, sku: prod.sku,
+        size: it.size || '', color: it.color || '',
         warranty: it.warranty || prod.warranty || '',
         serialNumber: it.serialNumber || '',
-        quantity,
-        price,
-        purchasePrice: prod.purchasePrice || 0,
-        total: lineTotal,
+        quantity, price, purchasePrice: prod.purchasePrice || 0, total: lineTotal,
       });
     }
 
@@ -101,86 +88,50 @@ router.post('/', async (req, res) => {
     else if (discountType === 'fixed') discountAmount = Number(discountValue);
     discountAmount = Math.max(0, Math.min(discountAmount, subtotal));
     const grandTotal = subtotal - discountAmount;
-
     const paid = Number(paidAmount) || 0;
     const balanceDue = Math.max(0, grandTotal - paid);
     const changeGiven = Math.max(0, paid - grandTotal);
 
-    let customerSnapshot = {
-      customerName: customerName || 'Walk-in Customer',
-      customerPhone: '',
-      customerEmail: '',
-      customerAddress: '',
-    };
+    let customerSnapshot = { customerName: customerName || 'Walk-in Customer', customerPhone: '', customerEmail: '', customerAddress: '' };
     if (customerId) {
       const cust = await Customer.findById(customerId);
-      if (cust) {
-        customerSnapshot = {
-          customerName: cust.name,
-          customerPhone: cust.phone || '',
-          customerEmail: cust.email || '',
-          customerAddress: cust.address || '',
-        };
-      }
+      if (cust) customerSnapshot = { customerName: cust.name, customerPhone: cust.phone || '', customerEmail: cust.email || '', customerAddress: cust.address || '' };
     }
 
     const invoiceNo = await generateInvoiceNo();
 
     const sale = await Sale.create({
-      invoiceNo,
-      items: processedItems,
-      subtotal,
-      discountType,
-      discountValue: Number(discountValue) || 0,
-      discountAmount,
-      grandTotal,
-      paidAmount: paid,
-      balanceDue,
-      changeGiven,
-      paymentMethod,
-      bankAccount: bankAccountId || null,
-      customer: customerId || null,
-      ...customerSnapshot,
-      note,
-      soldBy: req.user._id,
+      invoiceNo, items: processedItems, subtotal, discountType,
+      discountValue: Number(discountValue) || 0, discountAmount, grandTotal,
+      paidAmount: paid, balanceDue, changeGiven, paymentMethod,
+      bankAccount: bankAccountId || null, customer: customerId || null,
+      ...customerSnapshot, note, soldBy: req.user._id,
       status: balanceDue > 0 ? 'partial' : 'completed',
     });
 
     // Stock deduction
+    let cogs = 0;
     for (const it of processedItems) {
+      cogs += (it.purchasePrice || 0) * it.quantity;
       await Product.findByIdAndUpdate(it.product, { $inc: { stock: -it.quantity } });
       await StockMovement.create({
-        product: it.product,
-        type: 'sale',
-        quantity: -it.quantity,
-        reason: `Sale ${invoiceNo}`,
-        sale: sale._id,
+        product: it.product, type: 'sale', quantity: -it.quantity,
+        reason: `Sale ${invoiceNo}`, sale: sale._id,
       });
     }
 
     if (paid > 0) {
-      await Payment.create({
-        sale: sale._id,
-        customer: customerId || null,
-        amount: paid,
-        method: paymentMethod,
-        type: 'sale',
-      });
+      await Payment.create({ sale: sale._id, customer: customerId || null, amount: paid, method: paymentMethod, type: 'sale' });
     }
 
-    // ✅ Bank deposit if paymentMethod = bank
     if (paymentMethod === 'bank' && bankAccountId && paid > 0) {
       const acc = await BankAccount.findById(bankAccountId);
       if (acc) {
         acc.balance = (acc.balance || 0) + paid;
         await acc.save();
         await BankTransaction.create({
-          account: acc._id,
-          type: 'sale',
-          amount: paid,
-          sale: sale._id,
-          note: `Sale ${invoiceNo}`,
-          createdBy: req.user._id,
+          account: acc._id, type: 'sale', amount: paid, sale: sale._id,
+          note: `Sale ${invoiceNo}`, createdBy: req.user._id,
         });
       }
     }
@@ -188,6 +139,28 @@ router.post('/', async (req, res) => {
     if (customerId && balanceDue > 0) {
       await Customer.findByIdAndUpdate(customerId, { $inc: { outstandingBalance: balanceDue } });
     }
+
+    // ✅ JOURNAL ENTRY (double-entry)
+    // Debit: Cash / Bank / Accounts Receivable
+    // Credit: Sales Revenue
+    // Debit: COGS / Credit: Inventory (optional simple)
+    const debitAccount =
+      paymentMethod === 'bank' ? 'Bank' :
+      paymentMethod === 'credit' ? 'Accounts Receivable' : 'Cash';
+    const paidPortion = paymentMethod === 'credit' ? 0 : Math.min(paid, grandTotal);
+    const journalLines = [];
+    if (paidPortion > 0) journalLines.push({ account: debitAccount, type: 'debit', amount: paidPortion });
+    if (balanceDue > 0) journalLines.push({ account: 'Accounts Receivable', type: 'debit', amount: balanceDue });
+    journalLines.push({ account: 'Sales Revenue', type: 'credit', amount: grandTotal });
+
+    await createJournalEntry({
+      description: `Sale ${invoiceNo} — ${customerSnapshot.customerName}`,
+      reference: invoiceNo,
+      refType: 'sale',
+      lines: journalLines,
+      date: sale.createdAt,
+      userId: req.user._id,
+    });
 
     res.status(201).json(sale);
   } catch (err) {
@@ -211,37 +184,45 @@ router.post('/:id/refund', async (req, res) => {
       if (it.product) {
         await Product.findByIdAndUpdate(it.product, { $inc: { stock: it.quantity } });
         await StockMovement.create({
-          product: it.product,
-          type: 'return',
-          quantity: it.quantity,
-          reason: `Refund ${sale.invoiceNo}`,
-          sale: sale._id,
+          product: it.product, type: 'return', quantity: it.quantity,
+          reason: `Refund ${sale.invoiceNo}`, sale: sale._id,
         });
       }
     }
 
-    // Reverse bank deposit if paid by bank
     if (sale.paymentMethod === 'bank' && sale.bankAccount && sale.paidAmount > 0) {
       const acc = await BankAccount.findById(sale.bankAccount);
       if (acc) {
         acc.balance = Math.max(0, (acc.balance || 0) - sale.paidAmount);
         await acc.save();
         await BankTransaction.create({
-          account: acc._id,
-          type: 'withdrawal',
-          amount: sale.paidAmount,
-          sale: sale._id,
-          note: `Refund ${sale.invoiceNo}`,
-          createdBy: req.user._id,
+          account: acc._id, type: 'withdrawal', amount: sale.paidAmount,
+          sale: sale._id, note: `Refund ${sale.invoiceNo}`, createdBy: req.user._id,
         });
       }
     }
 
     if (sale.customer && sale.balanceDue > 0) {
-      await Customer.findByIdAndUpdate(sale.customer, {
-        $inc: { outstandingBalance: -sale.balanceDue },
-      });
+      await Customer.findByIdAndUpdate(sale.customer, { $inc: { outstandingBalance: -sale.balanceDue } });
     }
+
+    // ✅ Reverse journal entry
+    const debitAccount =
+      sale.paymentMethod === 'bank' ? 'Bank' :
+      sale.paymentMethod === 'credit' ? 'Accounts Receivable' : 'Cash';
+    const paidPortion = sale.paymentMethod === 'credit' ? 0 : Math.min(sale.paidAmount, sale.grandTotal);
+    const journalLines = [];
+    journalLines.push({ account: 'Sales Revenue', type: 'debit', amount: sale.grandTotal });
+    if (paidPortion > 0) journalLines.push({ account: debitAccount, type: 'credit', amount: paidPortion });
+    if (sale.balanceDue > 0) journalLines.push({ account: 'Accounts Receivable', type: 'credit', amount: sale.balanceDue });
+
+    await createJournalEntry({
+      description: `Refund ${sale.invoiceNo}`,
+      reference: sale.invoiceNo,
+      refType: 'refund',
+      lines: journalLines,
+      userId: req.user._id,
+    });
 
     res.json(sale);
   } catch (err) {
