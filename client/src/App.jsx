@@ -11,6 +11,8 @@ import Customers from './pages/Customers';
 import Expenses from './pages/Expenses';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
+import Bank from './pages/Bank';
+import Suppliers from './pages/Suppliers';
 
 const Protected = ({ children }) => {
   const { user, loading } = useAuth();
@@ -40,7 +42,6 @@ const AdminRoute = ({ children }) => {
 
 export default function App() {
   const { user, loading } = useAuth();
-
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-navy-900">
@@ -48,7 +49,6 @@ export default function App() {
       </div>
     );
   }
-
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
@@ -60,6 +60,8 @@ export default function App() {
         <Route path="receipt/:id" element={<Receipt />} />
         <Route path="customers" element={<Customers />} />
         <Route path="expenses" element={<Expenses />} />
+        <Route path="bank" element={<Bank />} />
+        <Route path="suppliers" element={<Suppliers />} />
         <Route path="reports" element={<AdminRoute><Reports /></AdminRoute>} />
         <Route path="settings" element={<AdminRoute><Settings /></AdminRoute>} />
       </Route>
