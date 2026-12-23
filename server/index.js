@@ -6,8 +6,8 @@ const connectDB = require('./config/db');
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 connectDB();
 
@@ -22,6 +22,8 @@ app.use('/api/reports', require('./routes/reports'));
 app.use('/api/settings', require('./routes/settings'));
 app.use('/api/bank', require('./routes/bank'));
 app.use('/api/suppliers', require('./routes/suppliers'));
+app.use('/api/journal', require('./routes/journal'));
+app.use('/api/backup', require('./routes/backup'));
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', app: 'NIMNEX BRAND POS', time: new Date().toISOString() });
