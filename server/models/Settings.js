@@ -21,9 +21,12 @@ const settingsSchema = new mongoose.Schema(
     deliveryCharge: { type: Number, default: 350 },
     deliveryMethodLabel: { type: String, default: 'Normal Delivery' },
     deliverySubLabel: { type: String, default: '(One Delivery – All Items)' },
-    deliveryNote: { type: String, default: 'Your order will be delivered soon. Thank you for your patience!' },
+    deliveryNote: {
+      type: String,
+      default: 'Your order will be delivered soon. Thank you for your patience!',
+    },
 
-    // Social links
+    // Social
     tiktokHandle: { type: String, default: '@nimnexbrand' },
     facebookHandle: { type: String, default: '/NIMNEX Brand' },
     instagramHandle: { type: String, default: '@nimnexbrand' },
