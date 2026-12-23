@@ -30,12 +30,8 @@ const AdminRoute = ({ children }) => {
           <span className="text-3xl">🔒</span>
         </div>
         <h2 className="text-2xl font-bold mb-2">Access Denied</h2>
-        <p className="text-gray-400 text-sm mb-6">
-          This page is only available to administrators.
-        </p>
-        <a href="/" className="btn-primary">
-          Back to Dashboard
-        </a>
+        <p className="text-gray-400 text-sm mb-6">This page is only for administrators.</p>
+        <a href="/" className="btn-primary">Back to Dashboard</a>
       </div>
     );
   }
@@ -56,14 +52,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
-      <Route
-        path="/"
-        element={
-          <Protected>
-            <Layout />
-          </Protected>
-        }
-      >
+      <Route path="/" element={<Protected><Layout /></Protected>}>
         <Route index element={<Dashboard />} />
         <Route path="pos" element={<POS />} />
         <Route path="products" element={<Products />} />
@@ -71,22 +60,8 @@ export default function App() {
         <Route path="receipt/:id" element={<Receipt />} />
         <Route path="customers" element={<Customers />} />
         <Route path="expenses" element={<Expenses />} />
-        <Route
-          path="reports"
-          element={
-            <AdminRoute>
-              <Reports />
-            </AdminRoute>
-          }
-        />
-        <Route
-          path="settings"
-          element={
-            <AdminRoute>
-              <Settings />
-            </AdminRoute>
-          }
-        />
+        <Route path="reports" element={<AdminRoute><Reports /></AdminRoute>} />
+        <Route path="settings" element={<AdminRoute><Settings /></AdminRoute>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
