@@ -10,34 +10,40 @@ const { generateInvoiceNo } = require('../utils/invoice');
 const router = express.Router();
 router.use(protect);
 
-// GET /api/sales?search=&from=&to=
+// GET /api/sales
 router.get('/', async (req, res) => {
-  const { search, from, to, limit } = req.query;
-  const query = {};
-  if (search) {
-    query.$or = [
-      { invoiceNo: { $regex: search, $options: 'i' } },
-      { customerName: { $regex: search, $options: 'i' } },
-    ];
+  try {
+    const { search, from, to, limit } = req.query;
+    const query = {};
+    if (search) {
+      query.$or = [
+        { invoiceNo: { $regex: search, $options: 'i' } },
+        { customerName: { $regex: search, $options: 'i' } },
+      ];
+    }
+    if (from || to) {
+      query.createdAt = {};
+      if (from) query.createdAt.$gte = new Date(from);
+      if (to) query.createdAt.$lte = new Date(to);
+    }
+    const sales = await Sale.find(query).sort({ createdAt: -1 }).limit(Number(limit) || 200);
+    res.json(sales);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load sales', error: err.message });
   }
-  if (from || to) {
-    query.createdAt = {};
-    if (from) query.createdAt.$gte = new Date(from);
-    if (to) query.createdAt.$lte = new Date(to);
-  }
-  const sales = await Sale.find(query)
-    .sort({ createdAt: -1 })
-    .limit(Number(limit) || 200);
-  res.json(sales);
 });
 
 router.get('/:id', async (req, res) => {
-  const sale = await Sale.findById(req.params.id);
-  if (!sale) return res.status(404).json({ message: 'Sale not found' });
-  res.json(sale);
+  try {
+    const sale = await Sale.findById(req.params.id);
+    if (!sale) return res.status(404).json({ message: 'Sale not found' });
+    res.json(sale);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load sale', error: err.message });
+  }
 });
 
-// POST /api/sales  — create sale
+// POST /api/sales
 router.post('/', async (req, res) => {
   try {
     const {
@@ -55,7 +61,7 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ message: 'Cart is empty' });
     }
 
-    // Validate stock first
+    // Validate stock
     for (const it of items) {
       if (!it.product) return res.status(400).json({ message: 'Invalid item' });
       const prod = await Product.findById(it.product);
@@ -67,7 +73,6 @@ router.post('/', async (req, res) => {
       }
     }
 
-    // Compute totals server-side
     let subtotal = 0;
     const processedItems = [];
     for (const it of items) {
@@ -92,17 +97,33 @@ router.post('/', async (req, res) => {
     }
 
     let discountAmount = 0;
-    if (discountType === 'percent') {
-      discountAmount = (subtotal * Number(discountValue)) / 100;
-    } else if (discountType === 'fixed') {
-      discountAmount = Number(discountValue);
-    }
+    if (discountType === 'percent') discountAmount = (subtotal * Number(discountValue)) / 100;
+    else if (discountType === 'fixed') discountAmount = Number(discountValue);
     discountAmount = Math.max(0, Math.min(discountAmount, subtotal));
     const grandTotal = subtotal - discountAmount;
 
     const paid = Number(paidAmount) || 0;
     const balanceDue = Math.max(0, grandTotal - paid);
     const changeGiven = Math.max(0, paid - grandTotal);
+
+    // ✅ Customer snapshot
+    let customerSnapshot = {
+      customerName: customerName || 'Walk-in Customer',
+      customerPhone: '',
+      customerEmail: '',
+      customerAddress: '',
+    };
+    if (customerId) {
+      const cust = await Customer.findById(customerId);
+      if (cust) {
+        customerSnapshot = {
+          customerName: cust.name,
+          customerPhone: cust.phone || '',
+          customerEmail: cust.email || '',
+          customerAddress: cust.address || '',
+        };
+      }
+    }
 
     const invoiceNo = await generateInvoiceNo();
 
@@ -119,13 +140,13 @@ router.post('/', async (req, res) => {
       changeGiven,
       paymentMethod,
       customer: customerId || null,
-      customerName,
+      ...customerSnapshot,
       note,
       soldBy: req.user._id,
       status: balanceDue > 0 ? 'partial' : 'completed',
     });
 
-    // Deduct stock + movements
+    // Deduct stock
     for (const it of processedItems) {
       await Product.findByIdAndUpdate(it.product, { $inc: { stock: -it.quantity } });
       await StockMovement.create({
@@ -148,7 +169,7 @@ router.post('/', async (req, res) => {
       });
     }
 
-    // Customer balance for credit
+    // Credit balance
     if (customerId && balanceDue > 0) {
       await Customer.findByIdAndUpdate(customerId, {
         $inc: { outstandingBalance: balanceDue },
@@ -157,6 +178,7 @@ router.post('/', async (req, res) => {
 
     res.status(201).json(sale);
   } catch (err) {
+    console.error('Create sale error:', err);
     res.status(500).json({ message: 'Server error', error: err.message });
   }
 });
@@ -173,7 +195,6 @@ router.post('/:id/refund', async (req, res) => {
     sale.refundedAt = new Date();
     await sale.save();
 
-    // Restore stock
     for (const it of sale.items) {
       if (it.product) {
         await Product.findByIdAndUpdate(it.product, { $inc: { stock: it.quantity } });
@@ -187,7 +208,6 @@ router.post('/:id/refund', async (req, res) => {
       }
     }
 
-    // Reduce customer outstanding if credit
     if (sale.customer && sale.balanceDue > 0) {
       await Customer.findByIdAndUpdate(sale.customer, {
         $inc: { outstandingBalance: -sale.balanceDue },
