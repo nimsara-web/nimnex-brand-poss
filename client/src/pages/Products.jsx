@@ -1,12 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
-import { Plus, Search, Edit3, Trash2, Package, X } from 'lucide-react';
+import { Plus, Search, Edit3, Trash2, Package, X, Barcode as BarcodeIcon, RefreshCw } from 'lucide-react';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const generateEAN13 = () => {
+  const first = Math.floor(Math.random() * 8) + 2;
+  let digits = String(first);
+  for (let i = 0; i < 11; i++) digits += Math.floor(Math.random() * 10);
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += Number(digits[i]) * (i % 2 === 0 ? 1 : 3);
+  const check = (10 - (sum % 10)) % 10;
+  return digits + check;
+};
+
 const emptyForm = {
-  name: '', sku: '', category: '', type: 'general',
+  name: '', sku: '', barcode: '', category: '', type: 'general',
   purchasePrice: '', sellingPrice: '', stock: '', lowStockAlert: 5,
   sizes: '', colors: '', warranty: '', serialNumber: '',
 };
@@ -27,9 +37,7 @@ export default function Products() {
       setProducts(p.data);
       setCategories(c.data);
       setSettings(s.data);
-    } catch {
-      toast.error('Failed to load products');
-    }
+    } catch { toast.error('Failed to load products'); }
   };
 
   useEffect(() => { load(); }, []);
@@ -40,16 +48,22 @@ export default function Products() {
     return products.filter((p) =>
       p.name.toLowerCase().includes(q) ||
       (p.sku || '').toLowerCase().includes(q) ||
+      (p.barcode || '').toLowerCase().includes(q) ||
       (p.serialNumber || '').toLowerCase().includes(q)
     );
   }, [products, search]);
 
-  const openNew = () => { setEditingId(null); setForm(emptyForm); setModalOpen(true); };
+  const openNew = () => {
+    setEditingId(null);
+    setForm({ ...emptyForm, barcode: generateEAN13() });
+    setModalOpen(true);
+  };
 
   const openEdit = (p) => {
     setEditingId(p._id);
     setForm({
-      name: p.name || '', sku: p.sku || '', category: p.category?._id || '', type: p.type || 'general',
+      name: p.name || '', sku: p.sku || '', barcode: p.barcode || '',
+      category: p.category?._id || '', type: p.type || 'general',
       purchasePrice: p.purchasePrice ?? '', sellingPrice: p.sellingPrice ?? '',
       stock: p.stock ?? '', lowStockAlert: p.lowStockAlert ?? 5,
       sizes: (p.sizes || []).join(', '), colors: (p.colors || []).join(', '),
@@ -65,7 +79,9 @@ export default function Products() {
     setSaving(true);
     try {
       const payload = {
-        name: form.name.trim(), sku: form.sku.trim(), category: form.category || null, type: form.type,
+        name: form.name.trim(), sku: form.sku.trim(),
+        barcode: form.barcode.trim() || generateEAN13(),
+        category: form.category || null, type: form.type,
         purchasePrice: Number(form.purchasePrice) || 0, sellingPrice: Number(form.sellingPrice),
         stock: Number(form.stock) || 0, lowStockAlert: Number(form.lowStockAlert) || 5,
         sizes: form.sizes.split(',').map((s) => s.trim()).filter(Boolean),
@@ -93,26 +109,25 @@ export default function Products() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="page-title">Products</h2>
-          <p className="text-gray-400 text-sm mt-1">Manage inventory and product catalog</p>
+          <p className="text-gray-400 text-sm mt-1">Manage inventory, barcodes, and product catalog</p>
         </div>
-        <button onClick={openNew} className="btn-primary self-start sm:self-auto">
-          <Plus className="w-4 h-4" /> Add Product
-        </button>
+        <button onClick={openNew} className="btn-primary self-start sm:self-auto"><Plus className="w-4 h-4" /> Add Product</button>
       </div>
 
       <div className="card p-4">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-          <input className="w-full pl-10" placeholder="Search by name, SKU, serial number…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="w-full pl-10" placeholder="Search by name, SKU, barcode, serial…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px]">
+          <table className="w-full min-w-[860px]">
             <thead className="bg-navy-900/60">
               <tr>
                 <th className="table-head">Product</th>
+                <th className="table-head">Barcode</th>
                 <th className="table-head">Category</th>
                 <th className="table-head text-right">Cost</th>
                 <th className="table-head text-right">Price</th>
@@ -122,15 +137,21 @@ export default function Products() {
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan="6" className="text-center py-12 text-gray-500"><Package className="w-12 h-12 mx-auto mb-3 opacity-30" />No products found</td></tr>
+                <tr><td colSpan="7" className="text-center py-12 text-gray-500"><Package className="w-12 h-12 mx-auto mb-3 opacity-30" />No products found</td></tr>
               ) : filtered.map((p) => (
                 <tr key={p._id} className="border-t border-navy-700/50 hover:bg-navy-700/20">
                   <td className="table-cell">
                     <div className="min-w-0">
                       <p className="font-semibold text-sm truncate">{p.name}</p>
                       {p.sku && <p className="text-xs text-gray-500">SKU: {p.sku}</p>}
-                      {p.sizes?.length > 0 && <p className="text-xs text-gray-500">Sizes: {p.sizes.join(', ')}</p>}
                     </div>
+                  </td>
+                  <td className="table-cell">
+                    {p.barcode ? (
+                      <span className="font-mono text-xs text-electric-400">{p.barcode}</span>
+                    ) : (
+                      <span className="text-xs text-gray-500">—</span>
+                    )}
                   </td>
                   <td className="table-cell">{p.category?.name || '—'}</td>
                   <td className="table-cell text-right">{symbol} {fmt(p.purchasePrice)}</td>
@@ -159,6 +180,30 @@ export default function Products() {
               <button onClick={() => setModalOpen(false)} className="p-1 hover:bg-navy-700 rounded-lg"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={save} className="space-y-4">
+              {/* Barcode field — TOP */}
+              <div className="p-4 rounded-xl bg-navy-900/60 border border-electric-500/30">
+                <label className="label flex items-center gap-2">
+                  <BarcodeIcon className="w-4 h-4 text-electric-400" /> Barcode (EAN-13)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    value={form.barcode}
+                    onChange={(e) => setForm({ ...form, barcode: e.target.value })}
+                    placeholder="Scan or auto-generate"
+                    className="flex-1 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, barcode: generateEAN13() })}
+                    className="btn-secondary"
+                    title="Generate new barcode"
+                  >
+                    <RefreshCw className="w-4 h-4" /> Generate
+                  </button>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">Scan with barcode scanner or click Generate for a new EAN-13 code</p>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div><label className="label">Product Name *</label><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. NIMNEX T-Shirt" /></div>
                 <div><label className="label">SKU</label><input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} placeholder="e.g. TS-001" /></div>
