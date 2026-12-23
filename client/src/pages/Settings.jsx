@@ -1,16 +1,13 @@
 import { useEffect, useState } from 'react';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
-import { Save, Upload, Building2, Phone, Mail, MapPin, DollarSign, FileText, Palette, X, Users as UsersIcon, Plus, Trash2, Truck, Share2 } from 'lucide-react';
+import { Save, Upload, Building2, Phone, Mail, MapPin, DollarSign, FileText, Palette, X, Users as UsersIcon, Plus, Trash2 } from 'lucide-react';
 
 const emptyForm = {
   businessName: '', businessTagline: '', businessPhone: '', businessEmail: '', businessAddress: '', businessWebsite: '',
   currency: 'LKR', currencySymbol: 'Rs.',
   receiptFooter: '', receiptBrandColor: '#1e40af',
   invoiceThankYou: 'Thank You!', invoiceThankYouSub: 'For shopping with NIMNEX',
-  deliveryCharge: 350, deliveryMethodLabel: 'Normal Delivery', deliverySubLabel: '(One Delivery – All Items)',
-  deliveryNote: 'Your order will be delivered soon. Thank you for your patience!',
-  tiktokHandle: '@nimnexbrand', facebookHandle: '/NIMNEX Brand', instagramHandle: '@nimnexbrand',
   logoBase64: '', taxRate: 0,
 };
 
@@ -68,21 +65,18 @@ export default function Settings() {
 
   const deleteUser = async (id) => {
     if (!confirm('Delete this user?')) return;
-    try {
-      await api.delete(`/auth/users/${id}`);
-      toast.success('User deleted');
-      load();
-    } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
+    try { await api.delete(`/auth/users/${id}`); toast.success('User deleted'); load(); }
+    catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
   };
 
   if (loading) return <div className="flex justify-center py-16"><div className="animate-spin rounded-full h-10 w-10 border-4 border-electric-500 border-t-transparent" /></div>;
 
   return (
     <div className="space-y-5 animate-fade-in">
-      <div><h2 className="page-title">Settings</h2><p className="text-gray-400 text-sm mt-1">Customize business info, invoices, and users</p></div>
+      <div><h2 className="page-title">Settings</h2><p className="text-gray-400 text-sm mt-1">Customize business info, receipts, and users</p></div>
 
       <div className="flex gap-2 bg-navy-800 p-1 rounded-xl border border-navy-600 w-fit flex-wrap">
-        {[{ v: 'business', l: 'Business', icon: Building2 }, { v: 'invoice', l: 'Invoice & Delivery', icon: Truck }, { v: 'receipt', l: 'Receipt Style', icon: FileText }, { v: 'users', l: 'Users', icon: UsersIcon }].map(({ v, l, icon: Icon }) => (
+        {[{ v: 'business', l: 'Business', icon: Building2 }, { v: 'receipt', l: 'Receipt & Invoice', icon: FileText }, { v: 'users', l: 'Users', icon: UsersIcon }].map(({ v, l, icon: Icon }) => (
           <button key={v} onClick={() => setTab(v)} className={`px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 ${tab === v ? 'bg-electric-500 text-white shadow-glow' : 'text-gray-400 hover:text-white'}`}><Icon className="w-4 h-4" /> {l}</button>
         ))}
       </div>
@@ -105,26 +99,6 @@ export default function Settings() {
         </form>
       )}
 
-      {tab === 'invoice' && (
-        <form onSubmit={save} className="card p-6 space-y-5">
-          <h3 className="font-bold text-lg flex items-center gap-2"><Truck className="w-5 h-5 text-electric-400" /> Delivery Settings</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div><label className="label">Delivery Charge ({form.currencySymbol})</label><input type="number" min="0" step="0.01" value={form.deliveryCharge} onChange={(e) => setForm({ ...form, deliveryCharge: Number(e.target.value) })} /><p className="text-xs text-gray-500 mt-1">Set 0 to hide delivery charge</p></div>
-            <div><label className="label">Delivery Method Label</label><input value={form.deliveryMethodLabel} onChange={(e) => setForm({ ...form, deliveryMethodLabel: e.target.value })} /></div>
-          </div>
-          <div><label className="label">Delivery Sub-label</label><input value={form.deliverySubLabel} onChange={(e) => setForm({ ...form, deliverySubLabel: e.target.value })} /></div>
-          <div><label className="label">Delivery Note (black box)</label><textarea rows="2" value={form.deliveryNote} onChange={(e) => setForm({ ...form, deliveryNote: e.target.value })} /></div>
-
-          <h3 className="font-bold text-lg flex items-center gap-2 pt-4 border-t border-navy-700"><Share2 className="w-5 h-5 text-electric-400" /> Social Handles</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div><label className="label">TikTok</label><input value={form.tiktokHandle} onChange={(e) => setForm({ ...form, tiktokHandle: e.target.value })} /></div>
-            <div><label className="label">Facebook</label><input value={form.facebookHandle} onChange={(e) => setForm({ ...form, facebookHandle: e.target.value })} /></div>
-            <div><label className="label">Instagram</label><input value={form.instagramHandle} onChange={(e) => setForm({ ...form, instagramHandle: e.target.value })} /></div>
-          </div>
-          <button type="submit" disabled={saving} className="btn-primary"><Save className="w-4 h-4" /> {saving ? 'Saving…' : 'Save Invoice Settings'}</button>
-        </form>
-      )}
-
       {tab === 'receipt' && (
         <form onSubmit={save} className="card p-6 space-y-5">
           <div>
@@ -135,7 +109,7 @@ export default function Settings() {
               )}
               <label className="btn-secondary cursor-pointer"><Upload className="w-4 h-4" /> Upload Logo<input type="file" accept="image/*" onChange={handleLogo} className="hidden" /></label>
             </div>
-            <p className="text-xs text-gray-500 mt-2">PNG/JPG under 500KB. Shown on invoices & receipts.</p>
+            <p className="text-xs text-gray-500 mt-2">PNG/JPG under 500KB.</p>
           </div>
           <div><label className="label"><FileText className="w-3.5 h-3.5 inline mr-1" /> Receipt Footer Text</label><textarea rows="2" value={form.receiptFooter} onChange={(e) => setForm({ ...form, receiptFooter: e.target.value })} /></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
