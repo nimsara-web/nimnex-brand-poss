@@ -134,6 +134,24 @@ router.post('/purchases', async (req, res) => {
       note: note || '',
     });
 
+    // ✅ Journal: Debit Inventory, Credit Cash/Bank/Accounts Payable
+const debitCreditAccount =
+  balanceDue <= 0 ? (paymentMethod === 'bank' ? 'Bank' : 'Cash') : 'Accounts Payable';
+const paidPortion = Math.min(paid, total);
+const journalLines = [];
+journalLines.push({ account: 'Inventory', type: 'debit', amount: total });
+if (paidPortion > 0) journalLines.push({ account: paymentMethod === 'bank' ? 'Bank' : 'Cash', type: 'credit', amount: paidPortion });
+if (balanceDue > 0) journalLines.push({ account: 'Accounts Payable', type: 'credit', amount: balanceDue });
+
+await createJournalEntry({
+  description: `Purchase ${purchaseNo} — ${supplier.name}`,
+  reference: purchaseNo,
+  refType: 'purchase',
+  lines: journalLines,
+  userId: req.user._id,
+});
+
+    
     // Update product stock + purchase price
     for (const it of processed) {
       await Product.findByIdAndUpdate(it.product, {
