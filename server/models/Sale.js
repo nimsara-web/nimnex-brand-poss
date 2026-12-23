@@ -34,9 +34,9 @@ const saleSchema = new mongoose.Schema(
       enum: ['cash', 'card', 'bank', 'credit'],
       default: 'cash',
     },
-    customer: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null },
+    bankAccount: { type: mongoose.Schema.Types.ObjectId, ref: 'BankAccount', default: null },
 
-    // ✅ Customer snapshot (invoice එකට)
+    customer: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null },
     customerName: { type: String, default: 'Walk-in Customer' },
     customerPhone: { type: String, default: '' },
     customerEmail: { type: String, default: '' },
