@@ -1,6 +1,6 @@
 const express = require('express');
 const Settings = require('../models/Settings');
-const { protect } = require('../middleware/auth');
+const { protect, adminOnly } = require('../middleware/auth');
 
 const router = express.Router();
 router.use(protect);
@@ -11,12 +11,14 @@ const getOrCreate = async () => {
   return s;
 };
 
+// GET — හැම user ටම බලන්න පුළුවන් (receipts වලට ඕන)
 router.get('/', async (req, res) => {
   const s = await getOrCreate();
   res.json(s);
 });
 
-router.put('/', async (req, res) => {
+// PUT — ADMIN ට විතරයි
+router.put('/', adminOnly, async (req, res) => {
   let s = await getOrCreate();
   const allowed = [
     'businessName',
