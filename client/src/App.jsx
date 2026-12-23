@@ -19,6 +19,29 @@ const Protected = ({ children }) => {
   return children;
 };
 
+const AdminRoute = ({ children }) => {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="p-8 text-center text-gray-400">Loading…</div>;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role !== 'admin') {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-center animate-fade-in">
+        <div className="w-16 h-16 rounded-2xl bg-red-500/20 flex items-center justify-center mb-4">
+          <span className="text-3xl">🔒</span>
+        </div>
+        <h2 className="text-2xl font-bold mb-2">Access Denied</h2>
+        <p className="text-gray-400 text-sm mb-6">
+          This page is only available to administrators.
+        </p>
+        <a href="/" className="btn-primary">
+          Back to Dashboard
+        </a>
+      </div>
+    );
+  }
+  return children;
+};
+
 export default function App() {
   const { user, loading } = useAuth();
 
@@ -48,8 +71,22 @@ export default function App() {
         <Route path="receipt/:id" element={<Receipt />} />
         <Route path="customers" element={<Customers />} />
         <Route path="expenses" element={<Expenses />} />
-        <Route path="reports" element={<Reports />} />
-        <Route path="settings" element={<Settings />} />
+        <Route
+          path="reports"
+          element={
+            <AdminRoute>
+              <Reports />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="settings"
+          element={
+            <AdminRoute>
+              <Settings />
+            </AdminRoute>
+          }
+        />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
