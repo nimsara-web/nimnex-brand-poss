@@ -17,20 +17,6 @@ const settingsSchema = new mongoose.Schema(
     invoiceThankYou: { type: String, default: 'Thank You!' },
     invoiceThankYouSub: { type: String, default: 'For shopping with NIMNEX' },
 
-    // Delivery
-    deliveryCharge: { type: Number, default: 350 },
-    deliveryMethodLabel: { type: String, default: 'Normal Delivery' },
-    deliverySubLabel: { type: String, default: '(One Delivery – All Items)' },
-    deliveryNote: {
-      type: String,
-      default: 'Your order will be delivered soon. Thank you for your patience!',
-    },
-
-    // Social
-    tiktokHandle: { type: String, default: '@nimnexbrand' },
-    facebookHandle: { type: String, default: '/NIMNEX Brand' },
-    instagramHandle: { type: String, default: '@nimnexbrand' },
-
     logoBase64: { type: String, default: '' },
     taxRate: { type: Number, default: 0 },
   },
