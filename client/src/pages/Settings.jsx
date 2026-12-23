@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
-import { Save, Upload, Building2, Phone, Mail, MapPin, DollarSign, FileText, Palette, X, Users as UsersIcon, Plus, Trash2 } from 'lucide-react';
+import {
+  Save, Upload, Building2, Phone, Mail, MapPin, DollarSign, FileText, Palette,
+  X, Users as UsersIcon, Plus, Trash2, Database, Download, UploadCloud, AlertTriangle,
+} from 'lucide-react';
 
 const emptyForm = {
   businessName: '', businessTagline: '', businessPhone: '', businessEmail: '', businessAddress: '', businessWebsite: '',
@@ -20,6 +23,12 @@ export default function Settings() {
   const [userModal, setUserModal] = useState(false);
   const [userForm, setUserForm] = useState({ name: '', username: '', password: '', role: 'cashier' });
 
+  // Backup
+  const [backingUp, setBackingUp] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState(null);
+  const fileRef = useRef(null);
+
   const load = async () => {
     setLoading(true);
     try {
@@ -35,10 +44,8 @@ export default function Settings() {
   const save = async (e) => {
     e.preventDefault();
     setSaving(true);
-    try {
-      await api.put('/settings', form);
-      toast.success('Settings saved');
-    } catch (err) { toast.error(err.response?.data?.message || 'Failed to save'); }
+    try { await api.put('/settings', form); toast.success('Settings saved'); }
+    catch (err) { toast.error(err.response?.data?.message || 'Failed to save'); }
     finally { setSaving(false); }
   };
 
@@ -69,28 +76,78 @@ export default function Settings() {
     catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
   };
 
+  // ✅ EXPORT
+  const downloadBackup = async () => {
+    setBackingUp(true);
+    try {
+      const res = await api.get('/backup/export', { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      const filename = `nimnex-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success('Backup downloaded');
+    } catch (err) { toast.error('Backup failed'); }
+    finally { setBackingUp(false); }
+  };
+
+  // ✅ IMPORT
+  const handleImportFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!confirm('⚠️ This will REPLACE all existing data with the backup. Continue?')) {
+      e.target.value = '';
+      return;
+    }
+    setImporting(true);
+    setImportResult(null);
+    try {
+      const text = await file.text();
+      const backup = JSON.parse(text);
+      const res = await api.post('/backup/import', backup);
+      setImportResult(res.data);
+      toast.success('Backup restored! Reloading data…');
+      load();
+      setTimeout(() => { setImportResult(null); }, 8000);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Import failed — check file format');
+    } finally {
+      setImporting(false);
+      e.target.value = '';
+    }
+  };
+
   if (loading) return <div className="flex justify-center py-16"><div className="animate-spin rounded-full h-10 w-10 border-4 border-electric-500 border-t-transparent" /></div>;
 
   return (
     <div className="space-y-5 animate-fade-in">
-      <div><h2 className="page-title">Settings</h2><p className="text-gray-400 text-sm mt-1">Customize business info, receipts, and users</p></div>
+      <div><h2 className="page-title">Settings</h2><p className="text-gray-400 text-sm mt-1">Business, receipts, users and backup</p></div>
 
       <div className="flex gap-2 bg-navy-800 p-1 rounded-xl border border-navy-600 w-fit flex-wrap">
-        {[{ v: 'business', l: 'Business', icon: Building2 }, { v: 'receipt', l: 'Receipt & Invoice', icon: FileText }, { v: 'users', l: 'Users', icon: UsersIcon }].map(({ v, l, icon: Icon }) => (
-          <button key={v} onClick={() => setTab(v)} className={`px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 ${tab === v ? 'bg-electric-500 text-white shadow-glow' : 'text-gray-400 hover:text-white'}`}><Icon className="w-4 h-4" /> {l}</button>
+        {[
+          { v: 'business', l: 'Business', icon: Building2 },
+          { v: 'receipt', l: 'Receipt & Invoice', icon: FileText },
+          { v: 'users', l: 'Users', icon: UsersIcon },
+          { v: 'backup', l: 'Backup & Restore', icon: Database },
+        ].map(({ v, l, icon: Icon }) => (
+          <button key={v} onClick={() => setTab(v)} className={`px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 ${tab === v ? 'bg-electric-500 text-white shadow-glow' : 'text-gray-400 hover:text-white'}`}>
+            <Icon className="w-4 h-4" /> {l}
+          </button>
         ))}
       </div>
 
       {tab === 'business' && (
         <form onSubmit={save} className="card p-6 space-y-5">
           <div><label className="label"><Building2 className="w-3.5 h-3.5 inline mr-1" /> Business Name</label><input value={form.businessName} onChange={(e) => setForm({ ...form, businessName: e.target.value })} /></div>
-          <div><label className="label">Tagline (invoice header)</label><input value={form.businessTagline} onChange={(e) => setForm({ ...form, businessTagline: e.target.value })} placeholder="WEAR THE DIFFERENCE" /></div>
+          <div><label className="label">Tagline</label><input value={form.businessTagline} onChange={(e) => setForm({ ...form, businessTagline: e.target.value })} placeholder="Your tagline" /></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div><label className="label"><Phone className="w-3.5 h-3.5 inline mr-1" /> Phone</label><input value={form.businessPhone} onChange={(e) => setForm({ ...form, businessPhone: e.target.value })} /></div>
             <div><label className="label"><Mail className="w-3.5 h-3.5 inline mr-1" /> Email</label><input type="email" value={form.businessEmail} onChange={(e) => setForm({ ...form, businessEmail: e.target.value })} /></div>
           </div>
           <div><label className="label"><MapPin className="w-3.5 h-3.5 inline mr-1" /> Address</label><textarea rows="2" value={form.businessAddress} onChange={(e) => setForm({ ...form, businessAddress: e.target.value })} /></div>
-          <div><label className="label">Website</label><input value={form.businessWebsite} onChange={(e) => setForm({ ...form, businessWebsite: e.target.value })} placeholder="www.nimnexbrand.com" /></div>
+          <div><label className="label">Website</label><input value={form.businessWebsite} onChange={(e) => setForm({ ...form, businessWebsite: e.target.value })} /></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div><label className="label"><DollarSign className="w-3.5 h-3.5 inline mr-1" /> Currency Code</label><input value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} /></div>
             <div><label className="label">Currency Symbol</label><input value={form.currencySymbol} onChange={(e) => setForm({ ...form, currencySymbol: e.target.value })} /></div>
@@ -113,8 +170,8 @@ export default function Settings() {
           </div>
           <div><label className="label"><FileText className="w-3.5 h-3.5 inline mr-1" /> Receipt Footer Text</label><textarea rows="2" value={form.receiptFooter} onChange={(e) => setForm({ ...form, receiptFooter: e.target.value })} /></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div><label className="label">Thank You Script (big)</label><input value={form.invoiceThankYou} onChange={(e) => setForm({ ...form, invoiceThankYou: e.target.value })} placeholder="Thank You!" /></div>
-            <div><label className="label">Thank You Sub-text</label><input value={form.invoiceThankYouSub} onChange={(e) => setForm({ ...form, invoiceThankYouSub: e.target.value })} placeholder="For shopping with NIMNEX" /></div>
+            <div><label className="label">Thank You Script (big)</label><input value={form.invoiceThankYou} onChange={(e) => setForm({ ...form, invoiceThankYou: e.target.value })} /></div>
+            <div><label className="label">Thank You Sub-text</label><input value={form.invoiceThankYouSub} onChange={(e) => setForm({ ...form, invoiceThankYouSub: e.target.value })} /></div>
           </div>
           <div>
             <label className="label"><Palette className="w-3.5 h-3.5 inline mr-1" /> Receipt Brand Color</label>
@@ -147,6 +204,72 @@ export default function Settings() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'backup' && (
+        <div className="space-y-5">
+          {/* Export */}
+          <div className="card p-6">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-xl bg-emerald-500/20 flex items-center justify-center shrink-0">
+                <Download className="w-6 h-6 text-emerald-400" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-lg font-bold mb-1">Export Backup</h3>
+                <p className="text-sm text-gray-400 mb-4">
+                  Download a complete JSON backup of all your data — products, sales, customers, suppliers,
+                  bank accounts, journal entries, settings and more.
+                </p>
+                <button onClick={downloadBackup} disabled={backingUp} className="btn-primary">
+                  <Download className="w-4 h-4" /> {backingUp ? 'Preparing…' : 'Download Backup (.json)'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Import */}
+          <div className="card p-6 border-yellow-500/40">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-xl bg-yellow-500/20 flex items-center justify-center shrink-0">
+                <UploadCloud className="w-6 h-6 text-yellow-400" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-lg font-bold mb-1 flex items-center gap-2">
+                  Restore from Backup
+                  <span className="badge bg-red-500/20 text-red-400"><AlertTriangle className="w-3 h-3" /> Destructive</span>
+                </h3>
+                <p className="text-sm text-gray-400 mb-4">
+                  <b className="text-red-400">⚠️ Warning:</b> This will <b>delete all current data</b> and replace it with the data from the backup file. Use with caution.
+                </p>
+                <input ref={fileRef} type="file" accept=".json,application/json" onChange={handleImportFile} className="hidden" />
+                <button onClick={() => fileRef.current?.click()} disabled={importing} className="btn-danger">
+                  <UploadCloud className="w-4 h-4" /> {importing ? 'Restoring…' : 'Upload Backup File'}
+                </button>
+
+                {importResult && (
+                  <div className="mt-4 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/40">
+                    <p className="text-sm font-semibold text-emerald-400 mb-2">✅ Restored successfully</p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                      {Object.entries(importResult.results || {}).map(([k, v]) => (
+                        <div key={k} className="flex justify-between bg-navy-900/60 rounded px-2 py-1">
+                          <span className="text-gray-400">{k}</span>
+                          <span className="font-bold">{v}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Tips */}
+          <div className="card p-5 text-xs text-gray-400 space-y-1">
+            <p>💡 <b>Tip:</b> Backup regularly — especially before major changes.</p>
+            <p>💡 Backup includes all data but <b>not user passwords</b> (security). Restore will work with existing passwords.</p>
+            <p>💡 Keep backups in a safe place (Google Drive, Dropbox, USB).</p>
           </div>
         </div>
       )}
