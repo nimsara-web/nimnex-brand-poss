@@ -81,12 +81,8 @@ export default function Receipt() {
       }
       pdf.save(`${sale.invoiceNo}-${format}.pdf`);
       toast.success('PDF downloaded');
-    } catch (err) {
-      console.error(err);
-      toast.error('PDF failed — try print');
-    } finally {
-      setDownloading(false);
-    }
+    } catch (err) { console.error(err); toast.error('PDF failed — try print'); }
+    finally { setDownloading(false); }
   };
 
   return (
@@ -95,14 +91,8 @@ export default function Receipt() {
         <Link to="/sales" className="btn-ghost self-start"><ArrowLeft className="w-4 h-4" /> Back to Sales</Link>
         <div className="flex flex-wrap gap-2">
           <div className="flex bg-navy-800 rounded-xl p-1 border border-navy-600">
-            {[
-              { v: '58mm', l: '58mm', icon: ReceiptIcon },
-              { v: '80mm', l: '80mm', icon: ReceiptIcon },
-              { v: 'a4', l: 'A4 Invoice', icon: FileText },
-            ].map(({ v, l, icon: Icon }) => (
-              <button key={v} onClick={() => setFormat(v)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${format === v ? 'bg-electric-500 text-white' : 'text-gray-400 hover:text-white'}`}>
-                <Icon className="w-3.5 h-3.5" /> {l}
-              </button>
+            {[{ v: '58mm', l: '58mm', icon: ReceiptIcon }, { v: '80mm', l: '80mm', icon: ReceiptIcon }, { v: 'a4', l: 'A4 Invoice', icon: FileText }].map(({ v, l, icon: Icon }) => (
+              <button key={v} onClick={() => setFormat(v)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${format === v ? 'bg-electric-500 text-white' : 'text-gray-400 hover:text-white'}`}><Icon className="w-3.5 h-3.5" /> {l}</button>
             ))}
           </div>
           <button onClick={handlePrint} className="btn-secondary"><Printer className="w-4 h-4" /> Print</button>
@@ -112,9 +102,7 @@ export default function Receipt() {
 
       <div className="flex justify-center overflow-x-auto">
         <div ref={printRef}>
-          {format === 'a4'
-            ? <A4Invoice sale={sale} settings={settings} symbol={symbol} />
-            : <ThermalReceipt sale={sale} settings={settings} symbol={symbol} format={format} />}
+          {format === 'a4' ? <A4Invoice sale={sale} settings={settings} symbol={symbol} /> : <ThermalReceipt sale={sale} settings={settings} symbol={symbol} format={format} />}
         </div>
       </div>
     </div>
@@ -137,10 +125,12 @@ function A4Invoice({ sale, settings, symbol }) {
           ) : (
             <div style={{ fontSize: 44, fontWeight: 900, letterSpacing: 6, lineHeight: 1, marginBottom: 4 }}>{settings.businessName || 'NIMNEX'}</div>
           )}
-          <div style={{ fontSize: 11, letterSpacing: 8, fontWeight: 500, marginTop: 6, color: '#ccc' }}>{settings.businessTagline || 'WEAR THE DIFFERENCE'}</div>
+          {settings.businessTagline && (
+            <div style={{ fontSize: 11, letterSpacing: 8, fontWeight: 500, marginTop: 6, color: '#ccc' }}>{settings.businessTagline}</div>
+          )}
         </div>
         <div style={{ textAlign: 'right', position: 'relative', zIndex: 1 }}>
-          <div style={{ fontSize: 12, letterSpacing: 4, color: '#aaa', fontWeight: 300 }}>CLOTHING BRAND</div>
+          <div style={{ fontSize: 12, letterSpacing: 4, color: '#aaa', fontWeight: 300 }}>RETAIL STORE</div>
         </div>
       </div>
 
@@ -157,7 +147,7 @@ function A4Invoice({ sale, settings, symbol }) {
             </div>
           </div>
           <div style={{ fontStyle: 'italic', fontSize: 14, marginTop: 12, borderBottom: '2px solid #000', display: 'inline-block', paddingBottom: 4, fontWeight: 500 }}>
-            {settings.receiptFooter || 'Thank you for choosing NIMNEX!'}
+            {settings.receiptFooter || 'Thank you for choosing us!'}
           </div>
         </div>
         <div style={{ background: '#000', color: '#fff', borderRadius: 12, padding: '14px 18px', fontSize: 12, minWidth: 240 }}>
@@ -181,7 +171,7 @@ function A4Invoice({ sale, settings, symbol }) {
         <div style={{ textAlign: 'right', paddingTop: 10 }}>
           <div style={{ fontFamily: "'Brush Script MT', 'Segoe Script', cursive", fontSize: 46, fontWeight: 700, lineHeight: 1 }}>{settings.invoiceThankYou || 'Thank You!'}</div>
           <div style={{ borderBottom: '2px solid #000', marginTop: 4, marginLeft: 'auto', width: 200 }} />
-          <div style={{ fontSize: 12, fontStyle: 'italic', marginTop: 6 }}>{settings.invoiceThankYouSub || 'For shopping with NIMNEX'} ♡</div>
+          <div style={{ fontSize: 12, fontStyle: 'italic', marginTop: 6 }}>{settings.invoiceThankYouSub || 'For shopping with us'} ♡</div>
         </div>
       </div>
 
@@ -219,71 +209,59 @@ function A4Invoice({ sale, settings, symbol }) {
         </table>
       </div>
 
-      {/* SUMMARY (right only — NO delivery box) */}
+      {/* SUMMARY */}
       <div style={{ padding: '20px 36px 0', display: 'flex', justifyContent: 'flex-end' }}>
         <div style={{ width: '50%', display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', border: '1px solid #000', borderRadius: 8, fontSize: 13 }}>
-            <span style={{ fontWeight: 600 }}>Subtotal</span>
-            <span style={{ fontWeight: 700 }}>: {symbol} {fmt(sale.subtotal)}</span>
+            <span style={{ fontWeight: 600 }}>Subtotal</span><span style={{ fontWeight: 700 }}>: {symbol} {fmt(sale.subtotal)}</span>
           </div>
           {sale.discountAmount > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 14px', border: '1px solid #000', borderRadius: 8, fontSize: 13 }}>
-              <span style={{ fontWeight: 600 }}>Discount</span>
-              <span style={{ fontWeight: 700 }}>: - {symbol} {fmt(sale.discountAmount)}</span>
+              <span style={{ fontWeight: 600 }}>Discount</span><span style={{ fontWeight: 700 }}>: - {symbol} {fmt(sale.discountAmount)}</span>
             </div>
           )}
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 16px', background: '#000', color: '#fff', borderRadius: 10, fontSize: 16, fontWeight: 800 }}>
-            <span>Total Amount</span>
-            <span>: {symbol} {fmt(sale.grandTotal)}</span>
+            <span>Total Amount</span><span>: {symbol} {fmt(sale.grandTotal)}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 14px', border: '1px solid #000', borderRadius: 8, fontSize: 12 }}>
-            <span style={{ fontWeight: 600 }}>Paid ({sale.paymentMethod})</span>
-            <span style={{ fontWeight: 700 }}>: {symbol} {fmt(sale.paidAmount)}</span>
+            <span style={{ fontWeight: 600 }}>Paid ({sale.paymentMethod})</span><span style={{ fontWeight: 700 }}>: {symbol} {fmt(sale.paidAmount)}</span>
           </div>
           {sale.balanceDue > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 14px', border: '1px solid #000', borderRadius: 8, fontSize: 12 }}>
-              <span style={{ fontWeight: 600 }}>Balance Due</span>
-              <span style={{ fontWeight: 700, color: '#c00' }}>: {symbol} {fmt(sale.balanceDue)}</span>
+              <span style={{ fontWeight: 600 }}>Balance Due</span><span style={{ fontWeight: 700, color: '#c00' }}>: {symbol} {fmt(sale.balanceDue)}</span>
             </div>
           )}
         </div>
       </div>
 
-      {/* CONTACTS + STAY CONNECTED */}
-      <div style={{ padding: '24px 36px 0', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+      {/* CONTACTS */}
+      <div style={{ padding: '24px 36px 0' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 28, height: 28, background: '#000', color: '#fff', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Phone style={{ width: 14, height: 14 }} /></div>
-            <span style={{ fontWeight: 700 }}>{settings.businessPhone || '—'}</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 28, height: 28, background: '#000', color: '#fff', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Mail style={{ width: 14, height: 14 }} /></div>
-            <span style={{ fontWeight: 700 }}>{settings.businessEmail || '—'}</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 28, height: 28, background: '#000', color: '#fff', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><MapPin style={{ width: 14, height: 14 }} /></div>
-            <span style={{ fontWeight: 700 }}>{settings.businessAddress || '—'}</span>
-          </div>
-        </div>
-        <div style={{ background: '#000', color: '#fff', borderRadius: 12, padding: '16px 20px', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-end' }}>
-          <div style={{ position: 'absolute', inset: 0, backgroundImage: 'repeating-linear-gradient(45deg, rgba(255,255,255,0.08), rgba(255,255,255,0.08) 10px, transparent 10px, transparent 20px)' }} />
-          <div style={{ position: 'relative', zIndex: 1 }}>
-            <div style={{ fontFamily: "'Brush Script MT', cursive", fontSize: 26, fontWeight: 700, lineHeight: 1 }}>Stay Connected</div>
-            <div style={{ fontSize: 14, marginTop: 4, textAlign: 'right' }}>with <span style={{ fontWeight: 900, letterSpacing: 2 }}>NIMNEX</span></div>
-          </div>
+          {settings.businessPhone && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ width: 28, height: 28, background: '#000', color: '#fff', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Phone style={{ width: 14, height: 14 }} /></div>
+              <span style={{ fontWeight: 700 }}>{settings.businessPhone}</span>
+            </div>
+          )}
+          {settings.businessEmail && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ width: 28, height: 28, background: '#000', color: '#fff', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Mail style={{ width: 14, height: 14 }} /></div>
+              <span style={{ fontWeight: 700 }}>{settings.businessEmail}</span>
+            </div>
+          )}
+          {settings.businessAddress && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ width: 28, height: 28, background: '#000', color: '#fff', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><MapPin style={{ width: 14, height: 14 }} /></div>
+              <span style={{ fontWeight: 700 }}>{settings.businessAddress}</span>
+            </div>
+          )}
         </div>
       </div>
 
       {/* FOOTER */}
       <div style={{ marginTop: 24, background: '#000', color: '#fff', padding: '16px 36px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, letterSpacing: 2 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ fontSize: 20, fontWeight: 900, letterSpacing: 4 }}>NIMNEX</div>
-          <div style={{ fontSize: 10, letterSpacing: 4, color: '#aaa' }}>CLOTHING BRAND</div>
-        </div>
-        <div style={{ display: 'flex', gap: 16, fontSize: 10, letterSpacing: 3, color: '#ccc' }}>
-          <span>FASHION</span><span>|</span><span>STYLE</span><span>|</span><span>CONFIDENCE</span>
-        </div>
-        <div style={{ fontSize: 11, letterSpacing: 2, fontWeight: 700 }}>#NIMNEX</div>
+        <div style={{ fontSize: 20, fontWeight: 900, letterSpacing: 4 }}>{settings.businessName || 'NIMNEX'}</div>
+        <div style={{ fontSize: 10, letterSpacing: 3, color: '#ccc' }}>THANK YOU FOR YOUR BUSINESS</div>
       </div>
     </div>
   );
@@ -318,9 +296,7 @@ function ThermalReceipt({ sale, settings, symbol, format }) {
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Subtotal</span><span>{symbol} {fmt(sale.subtotal)}</span></div>
         {sale.discountAmount > 0 && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Discount</span><span>- {symbol} {fmt(sale.discountAmount)}</span></div>}
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 900, fontSize: is58 ? 11 : 13, borderTop: '1px solid #000', marginTop: 4, paddingTop: 4 }}>
-          <span>TOTAL</span><span>{symbol} {fmt(sale.grandTotal)}</span>
-        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 900, fontSize: is58 ? 11 : 13, borderTop: '1px solid #000', marginTop: 4, paddingTop: 4 }}><span>TOTAL</span><span>{symbol} {fmt(sale.grandTotal)}</span></div>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Paid</span><span>{symbol} {fmt(sale.paidAmount)}</span></div>
         {sale.balanceDue > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}><span>Balance Due</span><span>{symbol} {fmt(sale.balanceDue)}</span></div>}
         {sale.changeGiven > 0 && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Change</span><span>{symbol} {fmt(sale.changeGiven)}</span></div>}
