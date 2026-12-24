@@ -30,7 +30,6 @@ export default function Login() {
         toast.success('Welcome to NIMNEX BRAND POS!');
       } else {
         await login(form.username, form.password);
-        toast.success('Welcome back!');
       }
       navigate('/');
     } catch (err) {
