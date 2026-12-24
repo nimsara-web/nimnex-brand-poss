@@ -27,9 +27,10 @@ export default function Login() {
     try {
       if (mode === 'register') {
         await registerFirst(form.name, form.username, form.password);
-        toast.success('Welcome to NIMNEX BRAND POS!');
+        // ✅ No toast — WelcomePopup will show
       } else {
         await login(form.username, form.password);
+        // ✅ No toast — WelcomePopup will show
       }
       navigate('/');
     } catch (err) {
