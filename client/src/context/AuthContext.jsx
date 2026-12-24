@@ -13,6 +13,7 @@ export const AuthProvider = ({ children }) => {
     }
   });
   const [loading, setLoading] = useState(true);
+  const [welcomePending, setWelcomePending] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('nimnex_token');
@@ -39,6 +40,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('nimnex_token', res.data.token);
     localStorage.setItem('nimnex_user', JSON.stringify(res.data.user));
     setUser(res.data.user);
+    setWelcomePending(true); // ✅ trigger popup
     return res.data.user;
   };
 
@@ -47,6 +49,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('nimnex_token', res.data.token);
     localStorage.setItem('nimnex_user', JSON.stringify(res.data.user));
     setUser(res.data.user);
+    setWelcomePending(true); // ✅ trigger popup
     return res.data.user;
   };
 
@@ -54,10 +57,15 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('nimnex_token');
     localStorage.removeItem('nimnex_user');
     setUser(null);
+    setWelcomePending(false);
   };
 
+  const clearWelcome = () => setWelcomePending(false);
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, registerFirst, logout }}>
+    <AuthContext.Provider
+      value={{ user, loading, login, registerFirst, logout, welcomePending, clearWelcome }}
+    >
       {children}
     </AuthContext.Provider>
   );
