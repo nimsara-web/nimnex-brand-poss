@@ -101,14 +101,15 @@
     background-color: var(--input-bg);
     border: 1px solid var(--input-border);
     color: var(--text-primary);
-    border-radius: 0.5rem;
-    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    padding: 0.625rem 0.875rem;
     outline: none;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
   }
   input:focus, select:focus, textarea:focus {
     border-color: var(--accent);
     box-shadow: 0 0 0 3px var(--accent-glow);
+    background-color: var(--bg-secondary);
   }
   input::placeholder, textarea::placeholder {
     color: var(--text-muted);
@@ -116,62 +117,203 @@
 }
 
 /* ============================================================
-   COMPONENT CLASSES
+   COMPONENT CLASSES — PREMIUM BUTTONS
    ============================================================ */
 @layer components {
+
+  /* ===== CARD ===== */
   .card {
     background-color: var(--card-bg);
     border: 1px solid var(--card-border);
     backdrop-filter: blur(12px);
     border-radius: 1rem;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
   }
+  .card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.15);
+  }
+
+  /* ===== BASE BUTTON ===== */
   .btn {
+    position: relative;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
     font-weight: 600;
-    border-radius: 0.75rem;
+    font-size: 0.875rem;
+    border-radius: 0.875rem;
     padding: 0.625rem 1rem;
-    transition: all 0.2s ease;
+    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+                box-shadow 0.25s ease,
+                background 0.25s ease,
+                color 0.2s ease,
+                border-color 0.2s ease;
     cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
   }
   .btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+    transform: none !important;
   }
+  .btn:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  /* ===== PRIMARY — gradient + shine sweep + glow ===== */
   .btn-primary {
-    background-color: var(--accent);
     color: #ffffff;
-    box-shadow: 0 0 20px var(--accent-glow);
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 50%, var(--accent) 100%);
+    background-size: 200% 200%;
+    animation: btnGradientShift 4s ease infinite;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06) inset,
+                0 8px 22px -8px var(--accent-glow),
+                0 0 20px var(--accent-glow);
+  }
+  .btn-primary::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to right,
+      transparent 0%,
+      rgba(255, 255, 255, 0.35) 50%,
+      transparent 100%
+    );
+    transform: translateX(-120%) skewX(-15deg);
+    transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
   }
   .btn-primary:hover:not(:disabled) {
-    background-color: var(--accent-hover);
-    box-shadow: 0 0 30px var(--accent-glow);
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1) inset,
+                0 12px 28px -6px var(--accent-glow),
+                0 0 36px var(--accent-glow);
   }
+  .btn-primary:hover:not(:disabled)::before {
+    transform: translateX(120%) skewX(-15deg);
+  }
+
+  /* ===== SECONDARY — glassmorphism + lift ===== */
   .btn-secondary {
-    background-color: var(--bg-tertiary);
     color: var(--text-primary);
+    background: var(--bg-tertiary);
     border: 1px solid var(--border-primary);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    backdrop-filter: blur(8px);
   }
   .btn-secondary:hover:not(:disabled) {
-    background-color: var(--bg-elevated);
-  }
-  .btn-danger {
-    background-color: var(--danger);
-    color: #ffffff;
-  }
-  .btn-danger:hover:not(:disabled) {
-    background-color: #dc2626;
-  }
-  .btn-ghost {
-    color: var(--text-secondary);
-  }
-  .btn-ghost:hover:not(:disabled) {
-    background-color: var(--bg-tertiary);
+    background: var(--bg-elevated);
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px -6px var(--accent-glow),
+                0 0 18px var(--accent-glow);
     color: var(--text-primary);
   }
+
+  /* ===== DANGER — gradient red + shine ===== */
+  .btn-danger {
+    color: #ffffff;
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 50%, #ef4444 100%);
+    background-size: 200% 200%;
+    animation: btnGradientShift 4s ease infinite;
+    box-shadow: 0 8px 22px -8px rgba(239, 68, 68, 0.5),
+                0 0 20px rgba(239, 68, 68, 0.35);
+  }
+  .btn-danger::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to right,
+      transparent 0%,
+      rgba(255, 255, 255, 0.3) 50%,
+      transparent 100%
+    );
+    transform: translateX(-120%) skewX(-15deg);
+    transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+  .btn-danger:hover:not(:disabled) {
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 12px 28px -6px rgba(239, 68, 68, 0.6),
+                0 0 36px rgba(239, 68, 68, 0.5);
+  }
+  .btn-danger:hover:not(:disabled)::before {
+    transform: translateX(120%) skewX(-15deg);
+  }
+
+  /* ===== GHOST — subtle hover ===== */
+  .btn-ghost {
+    color: var(--text-secondary);
+    background: transparent;
+    border: 1px solid transparent;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border-color: var(--border-primary);
+    transform: translateY(-1px);
+  }
+
+  /* ===== SUCCESS (new) — gradient green ===== */
+  .btn-success {
+    color: #ffffff;
+    background: linear-gradient(135deg, #10b981 0%, #059669 50%, #10b981 100%);
+    background-size: 200% 200%;
+    animation: btnGradientShift 4s ease infinite;
+    box-shadow: 0 8px 22px -8px rgba(16, 185, 129, 0.5),
+                0 0 20px rgba(16, 185, 129, 0.35);
+  }
+  .btn-success::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, transparent, rgba(255,255,255,0.3), transparent);
+    transform: translateX(-120%) skewX(-15deg);
+    transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+  .btn-success:hover:not(:disabled) {
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 12px 28px -6px rgba(16, 185, 129, 0.6),
+                0 0 36px rgba(16, 185, 129, 0.5);
+  }
+  .btn-success:hover:not(:disabled)::before {
+    transform: translateX(120%) skewX(-15deg);
+  }
+
+  /* ===== ICON BUTTON (small round buttons) ===== */
+  .btn-icon {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.75rem;
+    color: var(--text-secondary);
+    background: transparent;
+    transition: all 0.2s ease;
+    cursor: pointer;
+  }
+  .btn-icon:hover:not(:disabled) {
+    background: var(--bg-tertiary);
+    color: var(--accent);
+    transform: translateY(-1px) scale(1.05);
+    box-shadow: 0 4px 14px -4px var(--accent-glow);
+  }
+  .btn-icon:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+
+  /* ===== LABELS / TABLES / BADGES ===== */
   .label {
     display: block;
     font-size: 0.875rem;
@@ -211,10 +353,11 @@
     border-radius: 9999px;
     font-size: 0.75rem;
     font-weight: 600;
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
   }
 
   /* ============================================================
-     NEW BILL PREMIUM BUTTON
+     NEW BILL PREMIUM BUTTON (existing + enhanced)
      ============================================================ */
   .new-bill-btn {
     position: relative;
@@ -279,11 +422,33 @@
 }
 
 /* ============================================================
-   NEW BILL GRADIENT ANIMATION
+   KEYFRAMES
    ============================================================ */
+@keyframes btnGradientShift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
 @keyframes newBillGradient {
   0%, 100% { background-position: 0% 50%; }
   50% { background-position: 100% 50%; }
+}
+
+@keyframes welcomeFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes welcomeSlideIn {
+  from { opacity: 0; transform: translateY(40px) scale(0.85); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes welcomePulse {
+  0%, 100% { transform: scale(1); opacity: 0.3; }
+  50% { transform: scale(1.2); opacity: 0.5; }
+}
+@keyframes welcomeSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 /* ============================================================
@@ -356,24 +521,4 @@
   transition-property: background-color, border-color, color;
   transition-duration: 150ms;
   transition-timing-function: ease;
-}
-
-/* ============================================================
-   WELCOME POPUP ANIMATIONS
-   ============================================================ */
-@keyframes welcomeFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes welcomeSlideIn {
-  from { opacity: 0; transform: translateY(40px) scale(0.85); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes welcomePulse {
-  0%, 100% { transform: scale(1); opacity: 0.3; }
-  50% { transform: scale(1.2); opacity: 0.5; }
-}
-@keyframes welcomeSpin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
 }
