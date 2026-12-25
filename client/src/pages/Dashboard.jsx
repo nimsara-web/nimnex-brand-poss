@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
-import { TrendingUp, TrendingDown, DollarSign, Wallet, Package, ShoppingBag, ArrowUpRight, AlertTriangle, Receipt, Landmark } from 'lucide-react';
+import {
+  TrendingUp, TrendingDown, DollarSign, Wallet, Package, ShoppingBag,
+  ArrowUpRight, AlertTriangle, Receipt, Landmark, Plus, Sparkles,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -51,10 +54,31 @@ export default function Dashboard() {
           <h2 className="page-title">Dashboard</h2>
           <p className="text-gray-400 text-sm mt-1">Live overview of your store performance</p>
         </div>
-        <Link to="/pos" className="btn-primary self-start sm:self-auto"><ShoppingBag className="w-4 h-4" /> New Sale</Link>
+
+        {/* ✅ Premium New Bill Button */}
+        <Link
+          to="/pos"
+          className="group relative overflow-hidden inline-flex items-center gap-2.5 px-6 py-3 rounded-2xl font-bold text-white text-base shadow-glow-lg hover:shadow-[0_0_40px_rgba(37,99,235,0.7)] transition-all duration-300 hover:scale-[1.03] active:scale-95 self-start sm:self-auto"
+          style={{
+            background: 'linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 50%, var(--accent) 100%)',
+            backgroundSize: '200% 200%',
+            animation: 'newBillGradient 3s ease infinite',
+          }}
+        >
+          {/* Shine sweep */}
+          <span className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-700 bg-gradient-to-r from-transparent via-white/30 to-transparent skew-x-12" />
+
+          {/* Icon with bounce */}
+          <span className="relative flex items-center justify-center w-7 h-7 rounded-lg bg-white/20 group-hover:bg-white/30 transition-all group-hover:rotate-12">
+            <Plus className="w-4 h-4" />
+          </span>
+
+          <span className="relative">New Bill</span>
+          <Sparkles className="relative w-4 h-4 opacity-80 group-hover:opacity-100 group-hover:scale-125 transition-all duration-300 group-hover:rotate-45" />
+        </Link>
       </div>
 
-      {/* Financial Balance Row */}
+      {/* Balance Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="card p-6 bg-gradient-to-br from-electric-700/20 to-electric-500/5 border-electric-500/30">
           <div className="flex items-center justify-between mb-3">
@@ -70,9 +94,7 @@ export default function Dashboard() {
             <Wallet className="w-5 h-5 text-emerald-400" />
           </div>
           <p className="text-2xl font-bold text-emerald-400">{symbol} {fmt(data.cashBalance || 0)}</p>
-          <Link to="/expenses" className="text-xs text-electric-400 hover:text-electric-300 mt-2 inline-block font-semibold">
-            Cashbook →
-          </Link>
+          <Link to="/expenses" className="text-xs text-electric-400 hover:text-electric-300 mt-2 inline-block font-semibold">Cashbook →</Link>
         </div>
         <div className="card p-6">
           <div className="flex items-center justify-between mb-3">
@@ -80,9 +102,7 @@ export default function Dashboard() {
             <Landmark className="w-5 h-5 text-purple-400" />
           </div>
           <p className="text-2xl font-bold text-purple-400">{symbol} {fmt(data.bankBalance || 0)}</p>
-          <Link to="/bank" className="text-xs text-electric-400 hover:text-electric-300 mt-2 inline-block font-semibold">
-            Bank Accounts →
-          </Link>
+          <Link to="/bank" className="text-xs text-electric-400 hover:text-electric-300 mt-2 inline-block font-semibold">Bank Accounts →</Link>
         </div>
       </div>
 
@@ -139,6 +159,14 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+
+      {/* ✅ Animation keyframes */}
+      <style>{`
+        @keyframes newBillGradient {
+          0%, 100% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+        }
+      `}</style>
     </div>
   );
 }
