@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Outlet, Link } from 'react-router-dom';
 import Sidebar from './Sidebar';
+import ThemeSwitcher from './ThemeSwitcher';
 import { Menu, Bell, AlertTriangle, CreditCard, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
@@ -53,22 +54,21 @@ export default function Layout() {
       <Sidebar open={open} onClose={() => setOpen(false)} />
 
       <div className="flex-1 flex flex-col min-w-0 lg:ml-64">
-        {/* ✅ Header — fixed h-14 (56px) for consistent sticky math */}
         <header className="sticky top-0 z-30 bg-navy-900/95 backdrop-blur-lg border-b border-navy-700/60 h-14">
           <div className="flex items-center justify-between px-4 md:px-6 h-full">
             <div className="flex items-center gap-3">
-              <button onClick={() => setOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-navy-700 text-gray-300">
-                <Menu className="w-5 h-5" />
-              </button>
+              <button onClick={() => setOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-navy-700 text-gray-300"><Menu className="w-5 h-5" /></button>
               <div>
-                <h1 className="text-sm md:text-base font-bold tracking-wide leading-tight">
-                  <span className="text-electric-400">NIMNEX</span> BRAND POS
-                </h1>
+                <h1 className="text-sm md:text-base font-bold tracking-wide leading-tight"><span className="text-electric-400">NIMNEX</span> BRAND POS</h1>
                 <p className="text-xs text-gray-500 hidden sm:block leading-tight">Retail Management Dashboard</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              {/* ✅ Theme Switcher */}
+              <ThemeSwitcher />
+
+              {/* Notification bell */}
               <div className="relative" ref={notifRef}>
                 <button onClick={() => setNotifOpen((v) => !v)} className="p-2 rounded-lg hover:bg-navy-700 text-gray-300 relative">
                   <Bell className="w-5 h-5" />
@@ -86,10 +86,7 @@ export default function Layout() {
                       <button onClick={() => setNotifOpen(false)} className="p-1 hover:bg-navy-700 rounded"><X className="w-4 h-4" /></button>
                     </div>
                     {notifs.length === 0 ? (
-                      <div className="p-8 text-center text-gray-500 text-sm">
-                        <Bell className="w-10 h-10 mx-auto mb-2 opacity-30" />
-                        All caught up!
-                      </div>
+                      <div className="p-8 text-center text-gray-500 text-sm"><Bell className="w-10 h-10 mx-auto mb-2 opacity-30" />All caught up!</div>
                     ) : (
                       <div className="divide-y divide-navy-700">
                         {notifs.map((n, idx) => (
@@ -110,9 +107,7 @@ export default function Layout() {
               </div>
 
               <div className="flex items-center gap-2 pl-3 border-l border-navy-700">
-                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-electric-500 to-electric-700 flex items-center justify-center font-bold text-sm">
-                  {user?.name?.[0]?.toUpperCase() || 'U'}
-                </div>
+                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-electric-500 to-electric-700 flex items-center justify-center font-bold text-sm">{user?.name?.[0]?.toUpperCase() || 'U'}</div>
                 <div className="hidden sm:block">
                   <p className="text-sm font-semibold leading-tight">{user?.name}</p>
                   <p className="text-xs text-gray-500 capitalize leading-tight">{user?.role}</p>
@@ -122,7 +117,6 @@ export default function Layout() {
           </div>
         </header>
 
-        {/* ✅ Main — no extra padding on POS page for full-height layout */}
         <main className="flex-1 p-0 md:p-6 overflow-x-hidden">
           <Outlet />
         </main>
