@@ -18,9 +18,7 @@ router.get('/', async (req, res) => {
     }
     const expenses = await Expense.find(query).sort({ date: -1 });
     res.json(expenses);
-  } catch (err) {
-    res.status(500).json({ message: 'Failed', error: err.message });
-  }
+  } catch (err) { res.status(500).json({ message: 'Failed', error: err.message }); }
 });
 
 router.post('/', async (req, res) => {
@@ -33,7 +31,6 @@ router.post('/', async (req, res) => {
       note: note || '', date: date ? new Date(date) : new Date(), createdBy: req.user._id,
     });
 
-    // ✅ Journal: Debit Expense, Credit Cash
     await createJournalEntry({
       description: `Expense: ${e.title}`,
       reference: e._id.toString(),
@@ -47,18 +44,31 @@ router.post('/', async (req, res) => {
     });
 
     res.status(201).json(e);
-  } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
-  }
+  } catch (err) { res.status(500).json({ message: 'Server error', error: err.message }); }
 });
 
+// ✅ Delete expense + journal reverse
 router.delete('/:id', async (req, res) => {
   try {
+    const e = await Expense.findById(req.params.id);
+    if (!e) return res.status(404).json({ message: 'Not found' });
+
     await Expense.findByIdAndDelete(req.params.id);
+
+    // Reverse journal
+    await createJournalEntry({
+      description: `Expense deleted: ${e.title}`,
+      reference: e._id.toString(),
+      refType: 'refund',
+      lines: [
+        { account: 'Cash', type: 'debit', amount: e.amount },
+        { account: 'Expenses', type: 'credit', amount: e.amount },
+      ],
+      userId: req.user._id,
+    });
+
     res.json({ message: 'Expense deleted' });
-  } catch (err) {
-    res.status(500).json({ message: 'Failed', error: err.message });
-  }
+  } catch (err) { res.status(500).json({ message: 'Failed', error: err.message }); }
 });
 
 module.exports = router;
