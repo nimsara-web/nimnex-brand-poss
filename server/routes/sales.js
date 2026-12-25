@@ -109,7 +109,6 @@ router.post('/', async (req, res) => {
       status: balanceDue > 0 ? 'partial' : 'completed',
     });
 
-    // Stock deduction
     let cogs = 0;
     for (const it of processedItems) {
       cogs += (it.purchasePrice || 0) * it.quantity;
@@ -140,10 +139,7 @@ router.post('/', async (req, res) => {
       await Customer.findByIdAndUpdate(customerId, { $inc: { outstandingBalance: balanceDue } });
     }
 
-    // ✅ JOURNAL ENTRY (double-entry)
-    // Debit: Cash / Bank / Accounts Receivable
-    // Credit: Sales Revenue
-    // Debit: COGS / Credit: Inventory (optional simple)
+    // Journal entry
     const debitAccount =
       paymentMethod === 'bank' ? 'Bank' :
       paymentMethod === 'credit' ? 'Accounts Receivable' : 'Cash';
@@ -169,6 +165,7 @@ router.post('/', async (req, res) => {
   }
 });
 
+// REFUND
 router.post('/:id/refund', async (req, res) => {
   try {
     const sale = await Sale.findById(req.params.id);
@@ -206,7 +203,6 @@ router.post('/:id/refund', async (req, res) => {
       await Customer.findByIdAndUpdate(sale.customer, { $inc: { outstandingBalance: -sale.balanceDue } });
     }
 
-    // ✅ Reverse journal entry
     const debitAccount =
       sale.paymentMethod === 'bank' ? 'Bank' :
       sale.paymentMethod === 'credit' ? 'Accounts Receivable' : 'Cash';
@@ -226,6 +222,72 @@ router.post('/:id/refund', async (req, res) => {
 
     res.json(sale);
   } catch (err) {
+    res.status(500).json({ message: 'Server error', error: err.message });
+  }
+});
+
+// ✅ DELETE SALE (for test bills) — full reverse
+router.delete('/:id', async (req, res) => {
+  try {
+    const sale = await Sale.findById(req.params.id);
+    if (!sale) return res.status(404).json({ message: 'Sale not found' });
+
+    // 1. Restore stock
+    for (const it of sale.items) {
+      if (it.product) {
+        await Product.findByIdAndUpdate(it.product, { $inc: { stock: it.quantity } });
+        await StockMovement.create({
+          product: it.product, type: 'return', quantity: it.quantity,
+          reason: `Sale deleted ${sale.invoiceNo}`, sale: sale._id,
+        });
+      }
+    }
+
+    // 2. Reverse bank balance
+    if (sale.paymentMethod === 'bank' && sale.bankAccount && sale.paidAmount > 0) {
+      const acc = await BankAccount.findById(sale.bankAccount);
+      if (acc) {
+        acc.balance = Math.max(0, (acc.balance || 0) - sale.paidAmount);
+        await acc.save();
+        await BankTransaction.create({
+          account: acc._id, type: 'withdrawal', amount: sale.paidAmount,
+          sale: sale._id, note: `Sale deleted ${sale.invoiceNo}`, createdBy: req.user._id,
+        });
+      }
+    }
+
+    // 3. Reduce customer outstanding
+    if (sale.customer && sale.balanceDue > 0) {
+      await Customer.findByIdAndUpdate(sale.customer, { $inc: { outstandingBalance: -sale.balanceDue } });
+    }
+
+    // 4. Delete payment records
+    await Payment.deleteMany({ sale: sale._id });
+
+    // 5. Reverse journal entry (Debit Sales Revenue, Credit Cash/Bank/AR)
+    const debitAccount =
+      sale.paymentMethod === 'bank' ? 'Bank' :
+      sale.paymentMethod === 'credit' ? 'Accounts Receivable' : 'Cash';
+    const paidPortion = sale.paymentMethod === 'credit' ? 0 : Math.min(sale.paidAmount, sale.grandTotal);
+    const journalLines = [];
+    journalLines.push({ account: 'Sales Revenue', type: 'debit', amount: sale.grandTotal });
+    if (paidPortion > 0) journalLines.push({ account: debitAccount, type: 'credit', amount: paidPortion });
+    if (sale.balanceDue > 0) journalLines.push({ account: 'Accounts Receivable', type: 'credit', amount: sale.balanceDue });
+
+    await createJournalEntry({
+      description: `Sale deleted ${sale.invoiceNo}`,
+      reference: sale.invoiceNo,
+      refType: 'refund',
+      lines: journalLines,
+      userId: req.user._id,
+    });
+
+    // 6. Delete the sale
+    await Sale.findByIdAndDelete(sale._id);
+
+    res.json({ message: 'Sale deleted', invoiceNo: sale.invoiceNo });
+  } catch (err) {
+    console.error('Delete sale error:', err);
     res.status(500).json({ message: 'Server error', error: err.message });
   }
 });
