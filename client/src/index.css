@@ -212,13 +212,83 @@
     font-size: 0.75rem;
     font-weight: 600;
   }
+
+  /* ============================================================
+     NEW BILL PREMIUM BUTTON
+     ============================================================ */
+  .new-bill-btn {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.75rem 1.5rem;
+    border-radius: 1rem;
+    font-weight: 700;
+    font-size: 1rem;
+    color: #ffffff;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 50%, var(--accent) 100%);
+    background-size: 200% 200%;
+    animation: newBillGradient 3s ease infinite;
+    box-shadow: 0 0 30px var(--accent-glow);
+    transition: all 0.3s ease;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .new-bill-btn:hover {
+    transform: scale(1.03);
+    box-shadow: 0 0 45px var(--accent-glow);
+  }
+  .new-bill-btn:active {
+    transform: scale(0.95);
+  }
+  .new-bill-btn .shine {
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%) skewX(12deg);
+    transition: transform 0.7s;
+    background: linear-gradient(to right, transparent, rgba(255, 255, 255, 0.3), transparent);
+    pointer-events: none;
+  }
+  .new-bill-btn:hover .shine {
+    transform: translateX(100%) skewX(12deg);
+  }
+  .new-bill-btn .icon-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 0.5rem;
+    background: rgba(255, 255, 255, 0.2);
+    transition: all 0.3s ease;
+  }
+  .new-bill-btn:hover .icon-wrap {
+    background: rgba(255, 255, 255, 0.3);
+    transform: rotate(12deg);
+  }
+  .new-bill-btn .sparkle {
+    transition: all 0.3s ease;
+    opacity: 0.8;
+  }
+  .new-bill-btn:hover .sparkle {
+    opacity: 1;
+    transform: scale(1.25) rotate(45deg);
+  }
 }
 
 /* ============================================================
-   GLOBAL THEME OVERRIDES — Tailwind classes → CSS vars
+   NEW BILL GRADIENT ANIMATION
    ============================================================ */
+@keyframes newBillGradient {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
 
-/* Navy backgrounds → theme bg */
+/* ============================================================
+   GLOBAL THEME OVERRIDES — Tailwind → CSS vars
+   ============================================================ */
 [data-theme="light"] .bg-navy-900,
 [data-theme="light"] .bg-navy-800,
 [data-theme="light"] .bg-navy-800\/70,
@@ -236,8 +306,6 @@
 [data-theme="light"] .bg-navy-900\/60 {
   background-color: rgba(248, 250, 252, 0.95) !important;
 }
-
-/* Light theme text overrides */
 [data-theme="light"] .text-white {
   color: var(--text-primary) !important;
 }
@@ -249,15 +317,11 @@
 [data-theme="light"] .text-gray-600 {
   color: var(--text-muted) !important;
 }
-
-/* Light theme borders */
 [data-theme="light"] .border-navy-600,
 [data-theme="light"] .border-navy-700,
 [data-theme="light"] .border-navy-700\/60 {
   border-color: var(--border-primary) !important;
 }
-
-/* Electric blue → accent */
 [data-theme="light"] .text-electric-400,
 [data-theme="light"] .text-electric-500 {
   color: var(--accent) !important;
@@ -278,8 +342,6 @@
 [data-theme="light"] .from-electric-700\/30 {
   --tw-gradient-from: rgba(37, 99, 235, 0.15) !important;
 }
-
-/* Shadows */
 [data-theme="light"] .shadow-glow {
   box-shadow: 0 0 20px var(--accent-glow) !important;
 }
@@ -287,7 +349,9 @@
   box-shadow: 0 0 35px var(--accent-glow) !important;
 }
 
-/* Transitions */
+/* ============================================================
+   TRANSITIONS
+   ============================================================ */
 * {
   transition-property: background-color, border-color, color;
   transition-duration: 150ms;
