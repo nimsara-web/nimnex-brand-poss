@@ -56,8 +56,9 @@ export default function Sidebar({ open, onClose }) {
         />
       )}
 
+      {/* ✅ FIX: w-64 (256px) — matches Layout lg:ml-64 */}
       <aside
-        className={`fixed top-0 left-0 h-full w-72 bg-navy-800/95 backdrop-blur-xl border-r border-navy-600/60 z-50 transform transition-transform duration-300 lg:translate-x-0 ${
+        className={`fixed top-0 left-0 h-full w-64 bg-navy-800/95 backdrop-blur-xl border-r border-navy-600/60 z-50 transform transition-transform duration-300 lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -71,7 +72,9 @@ export default function Sidebar({ open, onClose }) {
               <p className="font-extrabold text-base tracking-wide">
                 <span className="text-electric-400">NIMNEX</span>
               </p>
-              <p className="text-[10px] text-gray-400 uppercase tracking-widest">Brand POS</p>
+              <p className="text-[10px] text-gray-400 uppercase tracking-widest">
+                Brand POS
+              </p>
             </div>
           </div>
           <button
@@ -83,7 +86,7 @@ export default function Sidebar({ open, onClose }) {
           </button>
         </div>
 
-        {/* Nav links */}
+        {/* Navigation */}
         <nav
           className="p-4 space-y-1.5 overflow-y-auto"
           style={{ maxHeight: 'calc(100% - 190px)' }}
