@@ -2,6 +2,8 @@ const express = require('express');
 const Sale = require('../models/Sale');
 const Expense = require('../models/Expense');
 const Product = require('../models/Product');
+const BankAccount = require('../models/BankAccount');
+const CashSession = require('../models/CashSession');
 const { protect } = require('../middleware/auth');
 
 const router = express.Router();
@@ -12,8 +14,9 @@ router.get('/dashboard', async (req, res) => {
     const now = new Date();
     const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-    const [todaySales, monthSales, monthExpenses, recentSales, lowStockProducts, allCashSales, allExpenses] =
+    const [todaySales, monthSales, monthExpenses, recentSales, lowStockProducts, allCashSales, allExpenses, bankAccounts, todaySession] =
       await Promise.all([
         Sale.find({ createdAt: { $gte: dayStart }, status: { $ne: 'refunded' } }).lean(),
         Sale.find({ createdAt: { $gte: monthStart }, status: { $ne: 'refunded' } }).lean(),
@@ -25,6 +28,8 @@ router.get('/dashboard', async (req, res) => {
         }).limit(10).lean(),
         Sale.find({ status: { $ne: 'refunded' }, paymentMethod: 'cash' }).lean(),
         Expense.find().lean(),
+        BankAccount.find({ active: true }).lean(),
+        CashSession.findOne({ date: todayStr }).lean(),
       ]);
 
     const dailySales = todaySales.reduce((s, x) => s + (x.grandTotal || 0), 0);
@@ -40,9 +45,19 @@ router.get('/dashboard', async (req, res) => {
     grossProfit -= monthSales.reduce((s, x) => s + (x.discountAmount || 0), 0);
     const profit = grossProfit - monthlyExpenses;
 
+    // Cash balance: all cash sales - all expenses - all withdrawals
     const cashIn = allCashSales.reduce((s, x) => s + (x.paidAmount || 0), 0);
     const cashOut = allExpenses.reduce((s, x) => s + (x.amount || 0), 0);
-    const cashBalance = cashIn - cashOut;
+    // Get total withdrawals from all sessions
+    const allSessions = await CashSession.find().lean();
+    const totalWithdrawals = allSessions.reduce((s, x) => s + (x.withdrawals || 0), 0);
+    const totalCashToBank = allSessions.reduce((s, x) => s + (x.cashToBank || 0), 0);
+    const totalBankToCash = allSessions.reduce((s, x) => s + (x.bankToCash || 0), 0);
+    const cashBalance = cashIn - cashOut - totalWithdrawals - totalCashToBank + totalBankToCash;
+
+    // Bank balance
+    const bankBalance = bankAccounts.reduce((s, b) => s + (b.balance || 0), 0);
+    const totalAssets = cashBalance + bankBalance;
 
     res.json({
       dailySales,
@@ -50,12 +65,20 @@ router.get('/dashboard', async (req, res) => {
       profit,
       monthlyExpenses,
       cashBalance,
+      bankBalance,
+      totalAssets,
       lowStock: lowStockProducts,
       recentSales,
       counts: {
         todayTransactions: todaySales.length,
         monthTransactions: monthSales.length,
       },
+      session: todaySession ? {
+        openingCash: todaySession.openingCash || 0,
+        withdrawals: todaySession.withdrawals || 0,
+        cashToBank: todaySession.cashToBank || 0,
+        bankToCash: todaySession.bankToCash || 0,
+      } : null,
     });
   } catch (err) {
     console.error('Dashboard error:', err);
@@ -63,7 +86,6 @@ router.get('/dashboard', async (req, res) => {
   }
 });
 
-// GET /api/reports/sales?from=&to=
 router.get('/sales', async (req, res) => {
   try {
     const { from, to } = req.query;
@@ -74,7 +96,6 @@ router.get('/sales', async (req, res) => {
       if (to) query.createdAt.$lte = new Date(to);
     }
     const sales = await Sale.find(query).sort({ createdAt: -1 }).lean();
-
     const total = sales.reduce((s, x) => s + (x.grandTotal || 0), 0);
     const paid = sales.reduce((s, x) => s + (x.paidAmount || 0), 0);
     const due = sales.reduce((s, x) => s + (x.balanceDue || 0), 0);
@@ -85,24 +106,12 @@ router.get('/sales', async (req, res) => {
         cogs += (it.purchasePrice || 0) * (it.quantity || 0);
       }
     }
-
-    res.json({
-      totalSales: total,
-      totalPaid: paid,
-      totalDue: due,
-      revenue,
-      cogs,
-      grossProfit: revenue - cogs,
-      count: sales.length,
-      sales,
-    });
+    res.json({ totalSales: total, totalPaid: paid, totalDue: due, revenue, cogs, grossProfit: revenue - cogs, count: sales.length, sales });
   } catch (err) {
-    console.error('Sales report error:', err);
-    res.status(500).json({ message: 'Failed to load sales report', error: err.message });
+    res.status(500).json({ message: 'Failed', error: err.message });
   }
 });
 
-// GET /api/reports/expenses?from=&to=
 router.get('/expenses', async (req, res) => {
   try {
     const { from, to } = req.query;
@@ -116,12 +125,10 @@ router.get('/expenses', async (req, res) => {
     const total = expenses.reduce((s, x) => s + (x.amount || 0), 0);
     res.json({ total, expenses });
   } catch (err) {
-    console.error('Expenses report error:', err);
-    res.status(500).json({ message: 'Failed to load expenses report', error: err.message });
+    res.status(500).json({ message: 'Failed', error: err.message });
   }
 });
 
-// GET /api/reports/stock
 router.get('/stock', async (req, res) => {
   try {
     const products = await Product.find({ active: true }).populate('category', 'name').lean();
@@ -133,8 +140,7 @@ router.get('/stock', async (req, res) => {
     }
     res.json({ totalCostValue, totalRetailValue, totalUnits, products });
   } catch (err) {
-    console.error('Stock report error:', err);
-    res.status(500).json({ message: 'Failed to load stock report', error: err.message });
+    res.status(500).json({ message: 'Failed', error: err.message });
   }
 });
 
