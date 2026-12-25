@@ -6,6 +6,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, User, Percent,
   Banknote, CreditCard, Landmark, Receipt, X, Camera, Scan,
+  Sparkles, FileText,
 } from 'lucide-react';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -153,7 +154,6 @@ export default function POS() {
     return list;
   }, [products, search, categoryFilter]);
 
-  // New items go to TOP of cart
   const addToCart = (product) => {
     if (product.stock <= 0) { toast.error(`${product.name} out of stock`); return; }
     setCart((prev) => {
@@ -229,6 +229,33 @@ export default function POS() {
   const symbol = settings.currencySymbol || 'Rs.';
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
 
+  // ===== NEW BILL HEADER =====
+  const newBillHeader = (
+    <div className="flex items-center justify-between px-4 lg:px-0 pt-4 pb-1">
+      <div className="flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center shadow-glow"
+          style={{ background: 'linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%)' }}>
+          <FileText className="w-5 h-5 text-white" />
+        </div>
+        <div>
+          <h2 className="text-lg sm:text-xl font-extrabold tracking-tight flex items-center gap-2">
+            New Bill
+            <Sparkles className="w-4 h-4 text-electric-400 animate-pulse" />
+          </h2>
+          <p className="text-xs text-gray-500">Add items, scan barcode or search</p>
+        </div>
+      </div>
+      {cartCount > 0 && (
+        <button
+          onClick={() => setCart([])}
+          className="text-xs text-red-400 hover:text-red-300 font-semibold px-3 py-1.5 rounded-lg hover:bg-red-500/10 transition"
+        >
+          Clear cart
+        </button>
+      )}
+    </div>
+  );
+
   // ===== Products section =====
   const productsSection = (
     <div className="space-y-3 px-4 lg:px-0">
@@ -276,7 +303,7 @@ export default function POS() {
     </div>
   );
 
-  // ===== Cart items (✅ NO max-h, NO overflow — flexbox handles it) =====
+  // ===== Cart items =====
   const cartItemsList = (
     <div className="space-y-2">
       {cart.length === 0 ? (
@@ -293,9 +320,7 @@ export default function POS() {
                 <p className="font-semibold text-sm truncate">{item.name}</p>
                 <p className="text-xs text-gray-500">{symbol} {fmt(item.price)} each</p>
               </div>
-              <button onClick={() => removeItem(item.product)} className="text-red-400 hover:text-red-300 p-1">
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <button onClick={() => removeItem(item.product)} className="text-red-400 hover:text-red-300 p-1"><Trash2 className="w-4 h-4" /></button>
             </div>
 
             {(item.sizes.length > 0 || item.colors.length > 0) && (
@@ -327,34 +352,28 @@ export default function POS() {
     </div>
   );
 
-  // ===== MOBILE LAYOUT — full-height flex, proper scrolling =====
+  // ===== MOBILE LAYOUT =====
   if (typeof window !== 'undefined' && window.innerWidth < 1024) {
     return (
       <div className="lg:hidden flex flex-col" style={{ height: 'calc(100dvh - 56px)' }}>
-        {/* Tab bar — no sticky, part of flex */}
-        <div className="shrink-0 px-4 pt-3 pb-2">
+        {newBillHeader}
+
+        <div className="shrink-0 px-4 pt-1 pb-2">
           <div className="flex bg-navy-800 rounded-xl p-1 border border-navy-600">
-            <button onClick={() => setMobileTab('products')} className={`flex-1 py-2 rounded-lg text-sm font-semibold transition ${mobileTab === 'products' ? 'bg-electric-500 text-white shadow-glow' : 'text-gray-400'}`}>
-              Products
-            </button>
+            <button onClick={() => setMobileTab('products')} className={`flex-1 py-2 rounded-lg text-sm font-semibold transition ${mobileTab === 'products' ? 'bg-electric-500 text-white shadow-glow' : 'text-gray-400'}`}>Products</button>
             <button onClick={() => setMobileTab('cart')} className={`flex-1 py-2 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 ${mobileTab === 'cart' ? 'bg-electric-500 text-white shadow-glow' : 'text-gray-400'}`}>
               Cart
-              {cartCount > 0 && (
-                <span className="bg-red-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">{cartCount}</span>
-              )}
+              {cartCount > 0 && <span className="bg-red-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">{cartCount}</span>}
             </button>
           </div>
         </div>
 
-        {/* Scrollable content — flex-1 handles height automatically */}
         <div className="flex-1 overflow-y-auto px-4 pb-4 min-h-0">
           {mobileTab === 'products' ? productsSection : cartItemsList}
         </div>
 
-        {/* Sticky checkout bar — flex-shrink-0 at bottom */}
         {cart.length > 0 && (
-          <div className="shrink-0 bg-navy-800/95 backdrop-blur-xl border-t border-navy-600 p-3"
-            style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+          <div className="shrink-0 bg-navy-800/95 backdrop-blur-xl border-t border-navy-600 p-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
             <div className="flex items-center justify-between mb-2">
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Total</p>
@@ -362,18 +381,13 @@ export default function POS() {
               </div>
               <div className="text-right">
                 <p className="text-xs text-gray-400">{cartCount} item(s)</p>
-                {mobileTab === 'products' && (
-                  <button onClick={() => setMobileTab('cart')} className="text-xs text-electric-400 font-semibold">View cart →</button>
-                )}
+                {mobileTab === 'products' && <button onClick={() => setMobileTab('cart')} className="text-xs text-electric-400 font-semibold">View cart →</button>}
               </div>
             </div>
-            <button onClick={openCheckout} className="btn-primary w-full text-base py-3">
-              <Receipt className="w-5 h-5" /> Checkout — {symbol} {fmt(subtotal)}
-            </button>
+            <button onClick={openCheckout} className="btn-primary w-full text-base py-3"><Receipt className="w-5 h-5" /> Checkout — {symbol} {fmt(subtotal)}</button>
           </div>
         )}
 
-        {/* Modals */}
         {scannerOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
             <div className="card p-6 w-full max-w-md">
@@ -437,9 +451,7 @@ export default function POS() {
                 {paymentMethod === 'bank' && (
                   <div>
                     <label className="label">Bank Account</label>
-                    {bankAccounts.length === 0 ? (
-                      <p className="text-xs text-yellow-400 bg-yellow-500/10 p-3 rounded-lg">No bank accounts. Add in <b>Bank Accounts</b>.</p>
-                    ) : (
+                    {bankAccounts.length === 0 ? <p className="text-xs text-yellow-400 bg-yellow-500/10 p-3 rounded-lg">No bank accounts. Add in <b>Bank Accounts</b>.</p> : (
                       <select value={bankAccountId} onChange={(e) => setBankAccountId(e.target.value)} className="w-full">
                         <option value="">Select bank account…</option>
                         {bankAccounts.map((b) => <option key={b._id} value={b._id}>{b.bankName} — {b.accountName}</option>)}
@@ -483,24 +495,26 @@ export default function POS() {
 
   // ===== DESKTOP LAYOUT =====
   return (
-    <div className="hidden lg:grid lg:grid-cols-3 lg:gap-6 animate-fade-in">
-      <div className="lg:col-span-2 space-y-4">{productsSection}</div>
-      <div className="card p-5 flex flex-col sticky top-24 h-[calc(100vh-8rem)]">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold flex items-center gap-2">
-            <ShoppingCart className="w-5 h-5 text-electric-400" /> Cart
-            {cartCount > 0 && <span className="badge bg-electric-500/20 text-electric-400">{cartCount}</span>}
-          </h3>
-          {cart.length > 0 && <button onClick={() => setCart([])} className="text-xs text-red-400 hover:text-red-300 font-semibold">Clear</button>}
-        </div>
-        <div className="flex-1 min-h-0 overflow-y-auto -mx-2 px-2">{cartItemsList}</div>
-        {cart.length > 0 && (
-          <div className="border-t border-navy-700 pt-4 mt-4 space-y-2 shrink-0">
-            <div className="flex justify-between text-sm text-gray-400"><span>Subtotal</span><span>{symbol} {fmt(subtotal)}</span></div>
-            <div className="flex justify-between text-lg font-bold"><span>Total</span><span className="text-electric-400">{symbol} {fmt(subtotal)}</span></div>
-            <button onClick={openCheckout} className="btn-primary w-full mt-3"><Receipt className="w-4 h-4" /> Checkout</button>
+    <div className="hidden lg:block animate-fade-in">
+      {newBillHeader}
+      <div className="grid grid-cols-3 gap-6">
+        <div className="col-span-2 space-y-4">{productsSection}</div>
+        <div className="card p-5 flex flex-col sticky top-24 h-[calc(100vh-8rem)]">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-bold flex items-center gap-2">
+              <ShoppingCart className="w-5 h-5 text-electric-400" /> Cart
+              {cartCount > 0 && <span className="badge bg-electric-500/20 text-electric-400">{cartCount}</span>}
+            </h3>
           </div>
-        )}
+          <div className="flex-1 min-h-0 overflow-y-auto -mx-2 px-2">{cartItemsList}</div>
+          {cart.length > 0 && (
+            <div className="border-t border-navy-700 pt-4 mt-4 space-y-2 shrink-0">
+              <div className="flex justify-between text-sm text-gray-400"><span>Subtotal</span><span>{symbol} {fmt(subtotal)}</span></div>
+              <div className="flex justify-between text-lg font-bold"><span>Total</span><span className="text-electric-400">{symbol} {fmt(subtotal)}</span></div>
+              <button onClick={openCheckout} className="btn-primary w-full mt-3"><Receipt className="w-4 h-4" /> Checkout</button>
+            </div>
+          )}
+        </div>
       </div>
 
       {scannerOpen && (
@@ -566,9 +580,7 @@ export default function POS() {
               {paymentMethod === 'bank' && (
                 <div>
                   <label className="label">Bank Account</label>
-                  {bankAccounts.length === 0 ? (
-                    <p className="text-xs text-yellow-400 bg-yellow-500/10 p-3 rounded-lg">No bank accounts. Add in <b>Bank Accounts</b>.</p>
-                  ) : (
+                  {bankAccounts.length === 0 ? <p className="text-xs text-yellow-400 bg-yellow-500/10 p-3 rounded-lg">No bank accounts. Add in <b>Bank Accounts</b>.</p> : (
                     <select value={bankAccountId} onChange={(e) => setBankAccountId(e.target.value)} className="w-full">
                       <option value="">Select bank account…</option>
                       {bankAccounts.map((b) => <option key={b._id} value={b._id}>{b.bankName} — {b.accountName}</option>)}
