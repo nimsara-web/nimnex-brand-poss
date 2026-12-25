@@ -21,6 +21,7 @@ export default function Layout() {
   const { user } = useAuth();
 
   const loadNotifications = async () => {
+    if (document.hidden) return;
     try {
       const [dash, custs, settings] = await Promise.all([
         api.get('/reports/dashboard'),
@@ -30,7 +31,7 @@ export default function Layout() {
       setSymbol(settings.data.currencySymbol || 'Rs.');
 
       const list = [];
-      // Low stock
+      // Low stock alerts
       for (const p of dash.data.lowStock || []) {
         list.push({
           type: 'stock',
@@ -39,7 +40,7 @@ export default function Layout() {
           link: '/products',
         });
       }
-      // Customer credit
+      // Customer credit alerts
       for (const c of (custs.data || []).filter((x) => x.outstandingBalance > 0)) {
         list.push({
           type: 'credit',
@@ -56,10 +57,21 @@ export default function Layout() {
 
   useEffect(() => {
     loadNotifications();
-    const interval = setInterval(loadNotifications, 60000);
+    // 3 min polling (mobile battery friendly)
+    const interval = setInterval(loadNotifications, 180000);
     return () => clearInterval(interval);
   }, []);
 
+  // Refresh when tab becomes visible again
+  useEffect(() => {
+    const handler = () => {
+      if (!document.hidden) loadNotifications();
+    };
+    document.addEventListener('visibilitychange', handler);
+    return () => document.removeEventListener('visibilitychange', handler);
+  }, []);
+
+  // Close notifications on outside click
   useEffect(() => {
     const handler = (e) => {
       if (notifRef.current && !notifRef.current.contains(e.target)) {
@@ -74,10 +86,12 @@ export default function Layout() {
     <div className="min-h-screen flex bg-navy-900">
       <Sidebar open={open} onClose={() => setOpen(false)} />
 
+      {/* ✅ FIX: lg:ml-64 matches Sidebar w-64 (256px) — no overlap */}
       <div className="flex-1 flex flex-col min-w-0 lg:ml-64">
-        {/* Header — fixed height (56px) */}
+        {/* Header — fixed 56px height */}
         <header className="sticky top-0 z-30 bg-navy-900/95 backdrop-blur-lg border-b border-navy-700/60 h-14">
           <div className="flex items-center justify-between px-4 md:px-6 h-full">
+            {/* Left: menu button + brand */}
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setOpen(true)}
@@ -96,8 +110,8 @@ export default function Layout() {
               </div>
             </div>
 
+            {/* Right: theme + notifications + profile */}
             <div className="flex items-center gap-2">
-              {/* ✅ Theme Switcher */}
               <ThemeSwitcher />
 
               {/* Notification bell */}
@@ -166,7 +180,7 @@ export default function Layout() {
                 )}
               </div>
 
-              {/* User info */}
+              {/* User profile */}
               <div className="flex items-center gap-2 pl-3 border-l border-navy-700">
                 <div className="w-9 h-9 rounded-full bg-gradient-to-br from-electric-500 to-electric-700 flex items-center justify-center font-bold text-sm">
                   {user?.name?.[0]?.toUpperCase() || 'U'}
@@ -182,8 +196,8 @@ export default function Layout() {
           </div>
         </header>
 
-        {/* Main content */}
-        <main className="flex-1 p-0 md:p-6 overflow-x-hidden">
+        {/* ✅ FIX: main padding — desktop md:px-6 md:py-6, mobile p-0 */}
+        <main className="flex-1 p-0 md:px-6 md:py-6 overflow-x-hidden">
           <Outlet />
         </main>
       </div>
