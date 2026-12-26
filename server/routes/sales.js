@@ -45,6 +45,9 @@ router.get('/:id', async (req, res) => {
   }
 });
 
+/* ============================================================
+   CREATE SALE
+   ============================================================ */
 router.post('/', async (req, res) => {
   try {
     const {
@@ -109,9 +112,7 @@ router.post('/', async (req, res) => {
       status: balanceDue > 0 ? 'partial' : 'completed',
     });
 
-    let cogs = 0;
     for (const it of processedItems) {
-      cogs += (it.purchasePrice || 0) * it.quantity;
       await Product.findByIdAndUpdate(it.product, { $inc: { stock: -it.quantity } });
       await StockMovement.create({
         product: it.product, type: 'sale', quantity: -it.quantity,
@@ -139,7 +140,6 @@ router.post('/', async (req, res) => {
       await Customer.findByIdAndUpdate(customerId, { $inc: { outstandingBalance: balanceDue } });
     }
 
-    // Journal entry
     const debitAccount =
       paymentMethod === 'bank' ? 'Bank' :
       paymentMethod === 'credit' ? 'Accounts Receivable' : 'Cash';
@@ -165,7 +165,9 @@ router.post('/', async (req, res) => {
   }
 });
 
-// REFUND
+/* ============================================================
+   REFUND — only works on non-refunded sales
+   ============================================================ */
 router.post('/:id/refund', async (req, res) => {
   try {
     const sale = await Sale.findById(req.params.id);
@@ -177,6 +179,7 @@ router.post('/:id/refund', async (req, res) => {
     sale.refundedAt = new Date();
     await sale.save();
 
+    // Restore stock
     for (const it of sale.items) {
       if (it.product) {
         await Product.findByIdAndUpdate(it.product, { $inc: { stock: it.quantity } });
@@ -187,6 +190,7 @@ router.post('/:id/refund', async (req, res) => {
       }
     }
 
+    // Reverse bank
     if (sale.paymentMethod === 'bank' && sale.bankAccount && sale.paidAmount > 0) {
       const acc = await BankAccount.findById(sale.bankAccount);
       if (acc) {
@@ -199,10 +203,12 @@ router.post('/:id/refund', async (req, res) => {
       }
     }
 
+    // Customer balance
     if (sale.customer && sale.balanceDue > 0) {
       await Customer.findByIdAndUpdate(sale.customer, { $inc: { outstandingBalance: -sale.balanceDue } });
     }
 
+    // Journal reverse
     const debitAccount =
       sale.paymentMethod === 'bank' ? 'Bank' :
       sale.paymentMethod === 'credit' ? 'Accounts Receivable' : 'Cash';
@@ -226,66 +232,74 @@ router.post('/:id/refund', async (req, res) => {
   }
 });
 
-// ✅ DELETE SALE (for test bills) — full reverse
+/* ============================================================
+   ✅ DELETE SALE — FIX: refunded sale නම් stock ආයෙත් restore නෑ!
+   ============================================================ */
 router.delete('/:id', async (req, res) => {
   try {
     const sale = await Sale.findById(req.params.id);
     if (!sale) return res.status(404).json({ message: 'Sale not found' });
 
-    // 1. Restore stock
-    for (const it of sale.items) {
-      if (it.product) {
-        await Product.findByIdAndUpdate(it.product, { $inc: { stock: it.quantity } });
-        await StockMovement.create({
-          product: it.product, type: 'return', quantity: it.quantity,
-          reason: `Sale deleted ${sale.invoiceNo}`, sale: sale._id,
-        });
+    // ✅ CRITICAL FIX: only restore stock if sale was NOT already refunded
+    if (sale.status !== 'refunded') {
+      for (const it of sale.items) {
+        if (it.product) {
+          await Product.findByIdAndUpdate(it.product, { $inc: { stock: it.quantity } });
+          await StockMovement.create({
+            product: it.product, type: 'return', quantity: it.quantity,
+            reason: `Sale deleted ${sale.invoiceNo}`, sale: sale._id,
+          });
+        }
       }
-    }
 
-    // 2. Reverse bank balance
-    if (sale.paymentMethod === 'bank' && sale.bankAccount && sale.paidAmount > 0) {
-      const acc = await BankAccount.findById(sale.bankAccount);
-      if (acc) {
-        acc.balance = Math.max(0, (acc.balance || 0) - sale.paidAmount);
-        await acc.save();
-        await BankTransaction.create({
-          account: acc._id, type: 'withdrawal', amount: sale.paidAmount,
-          sale: sale._id, note: `Sale deleted ${sale.invoiceNo}`, createdBy: req.user._id,
-        });
+      // Reverse bank only if not refunded
+      if (sale.paymentMethod === 'bank' && sale.bankAccount && sale.paidAmount > 0) {
+        const acc = await BankAccount.findById(sale.bankAccount);
+        if (acc) {
+          acc.balance = Math.max(0, (acc.balance || 0) - sale.paidAmount);
+          await acc.save();
+          await BankTransaction.create({
+            account: acc._id, type: 'withdrawal', amount: sale.paidAmount,
+            sale: sale._id, note: `Sale deleted ${sale.invoiceNo}`, createdBy: req.user._id,
+          });
+        }
       }
+
+      // Reduce customer outstanding only if not refunded
+      if (sale.customer && sale.balanceDue > 0) {
+        await Customer.findByIdAndUpdate(sale.customer, { $inc: { outstandingBalance: -sale.balanceDue } });
+      }
+
+      // Journal reverse only if not refunded
+      const debitAccount =
+        sale.paymentMethod === 'bank' ? 'Bank' :
+        sale.paymentMethod === 'credit' ? 'Accounts Receivable' : 'Cash';
+      const paidPortion = sale.paymentMethod === 'credit' ? 0 : Math.min(sale.paidAmount, sale.grandTotal);
+      const journalLines = [];
+      journalLines.push({ account: 'Sales Revenue', type: 'debit', amount: sale.grandTotal });
+      if (paidPortion > 0) journalLines.push({ account: debitAccount, type: 'credit', amount: paidPortion });
+      if (sale.balanceDue > 0) journalLines.push({ account: 'Accounts Receivable', type: 'credit', amount: sale.balanceDue });
+
+      await createJournalEntry({
+        description: `Sale deleted ${sale.invoiceNo}`,
+        reference: sale.invoiceNo,
+        refType: 'refund',
+        lines: journalLines,
+        userId: req.user._id,
+      });
     }
 
-    // 3. Reduce customer outstanding
-    if (sale.customer && sale.balanceDue > 0) {
-      await Customer.findByIdAndUpdate(sale.customer, { $inc: { outstandingBalance: -sale.balanceDue } });
-    }
-
-    // 4. Delete payment records
+    // Delete payment records (always — clean up)
     await Payment.deleteMany({ sale: sale._id });
 
-    // 5. Reverse journal entry (Debit Sales Revenue, Credit Cash/Bank/AR)
-    const debitAccount =
-      sale.paymentMethod === 'bank' ? 'Bank' :
-      sale.paymentMethod === 'credit' ? 'Accounts Receivable' : 'Cash';
-    const paidPortion = sale.paymentMethod === 'credit' ? 0 : Math.min(sale.paidAmount, sale.grandTotal);
-    const journalLines = [];
-    journalLines.push({ account: 'Sales Revenue', type: 'debit', amount: sale.grandTotal });
-    if (paidPortion > 0) journalLines.push({ account: debitAccount, type: 'credit', amount: paidPortion });
-    if (sale.balanceDue > 0) journalLines.push({ account: 'Accounts Receivable', type: 'credit', amount: sale.balanceDue });
-
-    await createJournalEntry({
-      description: `Sale deleted ${sale.invoiceNo}`,
-      reference: sale.invoiceNo,
-      refType: 'refund',
-      lines: journalLines,
-      userId: req.user._id,
-    });
-
-    // 6. Delete the sale
+    // Delete the sale
     await Sale.findByIdAndDelete(sale._id);
 
-    res.json({ message: 'Sale deleted', invoiceNo: sale.invoiceNo });
+    res.json({
+      message: 'Sale deleted',
+      invoiceNo: sale.invoiceNo,
+      wasRefunded: sale.status === 'refunded',
+    });
   } catch (err) {
     console.error('Delete sale error:', err);
     res.status(500).json({ message: 'Server error', error: err.message });
