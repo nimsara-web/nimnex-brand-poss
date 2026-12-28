@@ -24,8 +24,22 @@ const supplierPurchaseSchema = new mongoose.Schema(
     bankAccount: { type: mongoose.Schema.Types.ObjectId, ref: 'BankAccount', default: null },
     note: { type: String, default: '' },
     date: { type: Date, default: Date.now },
+    // ✅ Dedup key — same supplier + total + items within 30s → reject
+    dedupKey: { type: String, default: '' },
   },
   { timestamps: true }
 );
+
+// ✅ Auto-generate dedupKey before save
+supplierPurchaseSchema.pre('save', function (next) {
+  if (!this.dedupKey) {
+    const itemSig = (this.items || [])
+      .map((i) => `${i.product}:${i.quantity}:${i.purchasePrice}`)
+      .sort()
+      .join('|');
+    this.dedupKey = `${this.supplier}|${this.total}|${itemSig}`;
+  }
+  next();
+});
 
 module.exports = mongoose.model('SupplierPurchase', supplierPurchaseSchema);
