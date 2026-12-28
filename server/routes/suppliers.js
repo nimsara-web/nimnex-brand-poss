@@ -15,7 +15,6 @@ router.use(protect);
    SUPPLIERS
    ============================================================ */
 
-// GET /api/suppliers
 router.get('/', async (req, res) => {
   try {
     const { search } = req.query;
@@ -34,7 +33,6 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/suppliers
 router.post('/', async (req, res) => {
   try {
     const { name, phone, email, address, company, openingPayable, note } = req.body;
@@ -53,7 +51,6 @@ router.post('/', async (req, res) => {
       note: note || '',
     });
 
-    // ✅ Opening payable journal entry (if > 0)
     if (opening > 0) {
       await createJournalEntry({
         description: `Opening payable — ${supplier.name}`,
@@ -73,7 +70,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// PUT /api/suppliers/:id
 router.put('/:id', async (req, res) => {
   try {
     const s = await Supplier.findByIdAndUpdate(req.params.id, req.body, { new: true });
@@ -84,7 +80,6 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/suppliers/:id
 router.delete('/:id', async (req, res) => {
   try {
     await Supplier.findByIdAndDelete(req.params.id);
@@ -98,39 +93,32 @@ router.delete('/:id', async (req, res) => {
    PURCHASES
    ============================================================ */
 
-// GET /api/suppliers/purchases — all purchases
 router.get('/purchases', async (req, res) => {
   try {
-    const purchases = await SupplierPurchase.find()
-      .sort({ createdAt: -1 })
-      .limit(200);
+    const purchases = await SupplierPurchase.find().sort({ createdAt: -1 }).limit(200);
     res.json(purchases);
   } catch (err) {
     res.status(500).json({ message: 'Failed to load purchases', error: err.message });
   }
 });
 
-// GET /api/suppliers/:id/purchases — purchases for one supplier
 router.get('/:id/purchases', async (req, res) => {
   try {
-    const purchases = await SupplierPurchase.find({ supplier: req.params.id })
-      .sort({ date: -1 });
+    const purchases = await SupplierPurchase.find({ supplier: req.params.id }).sort({ date: -1 });
     res.json(purchases);
   } catch (err) {
     res.status(500).json({ message: 'Failed to load purchases', error: err.message });
   }
 });
 
-// POST /api/suppliers/purchases — create purchase + stock + bank + journal
+/* ============================================================
+   CREATE PURCHASE — with dedup
+   ============================================================ */
 router.post('/purchases', async (req, res) => {
   try {
     const {
-      supplierId,
-      items,
-      paidAmount = 0,
-      paymentMethod = 'credit',
-      bankAccountId,
-      note = '',
+      supplierId, items, paidAmount = 0, paymentMethod = 'credit',
+      bankAccountId, note = '',
     } = req.body;
 
     if (!supplierId || !Array.isArray(items) || items.length === 0) {
@@ -140,7 +128,7 @@ router.post('/purchases', async (req, res) => {
     const supplier = await Supplier.findById(supplierId);
     if (!supplier) return res.status(404).json({ message: 'Supplier not found' });
 
-    // Process items
+    // ✅ Process items
     let total = 0;
     const processed = [];
     for (const it of items) {
@@ -164,7 +152,29 @@ router.post('/purchases', async (req, res) => {
     const paid = Number(paidAmount) || 0;
     const balanceDue = Math.max(0, total - paid);
 
-    // Generate purchase number
+    // ✅ DEDUP: same supplier + total + items within 30 seconds → reject
+    const itemSig = processed
+      .map((i) => `${i.product}:${i.quantity}:${i.purchasePrice}`)
+      .sort()
+      .join('|');
+    const dedupKey = `${supplierId}|${total}|${itemSig}`;
+
+    const thirtySecAgo = new Date(Date.now() - 30000);
+    const duplicate = await SupplierPurchase.findOne({
+      supplier: supplierId,
+      total,
+      dedupKey,
+      createdAt: { $gte: thirtySecAgo },
+    });
+
+    if (duplicate) {
+      return res.status(409).json({
+        message: `Duplicate purchase detected — same supplier, items and total within 30 seconds. Purchase ${duplicate.purchaseNo} already exists.`,
+        duplicate: true,
+        existingPurchaseNo: duplicate.purchaseNo,
+      });
+    }
+
     const count = await SupplierPurchase.countDocuments();
     const now = new Date();
     const purchaseNo = `PUR-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-${String(count + 1).padStart(4, '0')}`;
@@ -180,9 +190,10 @@ router.post('/purchases', async (req, res) => {
       paymentMethod,
       bankAccount: paymentMethod === 'bank' ? bankAccountId || null : null,
       note: note || '',
+      dedupKey,
     });
 
-    // Update product stock + purchase price
+    // Update stock + purchase price
     for (const it of processed) {
       await Product.findByIdAndUpdate(it.product, {
         $inc: { stock: it.quantity },
@@ -202,7 +213,7 @@ router.post('/purchases', async (req, res) => {
       await supplier.save();
     }
 
-    // Bank deduction if paid by bank
+    // Bank deduction
     if (paymentMethod === 'bank' && bankAccountId && paid > 0) {
       const acc = await BankAccount.findById(bankAccountId);
       if (acc) {
@@ -222,9 +233,7 @@ router.post('/purchases', async (req, res) => {
       }
     }
 
-    // ✅ JOURNAL ENTRY
-    // Debit: Inventory (total)
-    // Credit: Cash / Bank (paid portion) + Accounts Payable (balance due)
+    // Journal
     const paidPortion = Math.min(paid, total);
     const journalLines = [];
     journalLines.push({ account: 'Inventory', type: 'debit', amount: total });
@@ -254,10 +263,88 @@ router.post('/purchases', async (req, res) => {
 });
 
 /* ============================================================
+   ✅ DELETE PURCHASE — full reverse
+   ============================================================ */
+router.delete('/purchases/:id', async (req, res) => {
+  try {
+    const purchase = await SupplierPurchase.findById(req.params.id);
+    if (!purchase) return res.status(404).json({ message: 'Purchase not found' });
+
+    // 1. Reverse stock + purchase price (best effort — set back to previous)
+    for (const it of purchase.items) {
+      if (it.product) {
+        await Product.findByIdAndUpdate(it.product, {
+          $inc: { stock: -it.quantity },
+        });
+        await StockMovement.create({
+          product: it.product,
+          type: 'out',
+          quantity: -it.quantity,
+          reason: `Purchase deleted ${purchase.purchaseNo}`,
+        });
+      }
+    }
+
+    // 2. Reverse supplier payable
+    if (purchase.balanceDue > 0) {
+      const supplier = await Supplier.findById(purchase.supplier);
+      if (supplier) {
+        supplier.payable = Math.max(0, (supplier.payable || 0) - purchase.balanceDue);
+        await supplier.save();
+      }
+    }
+
+    // 3. Reverse bank balance (refund to bank if it was paid by bank)
+    if (purchase.paymentMethod === 'bank' && purchase.bankAccount && purchase.paidAmount > 0) {
+      const acc = await BankAccount.findById(purchase.bankAccount);
+      if (acc) {
+        acc.balance = (acc.balance || 0) + purchase.paidAmount;
+        await acc.save();
+        await BankTransaction.create({
+          account: acc._id,
+          type: 'deposit',
+          amount: purchase.paidAmount,
+          supplier: purchase.supplier,
+          note: `Purchase deleted ${purchase.purchaseNo}`,
+          createdBy: req.user._id,
+        });
+      }
+    }
+
+    // 4. Reverse journal
+    const paidPortion = Math.min(purchase.paidAmount, purchase.total);
+    const journalLines = [];
+    journalLines.push({ account: 'Inventory', type: 'credit', amount: purchase.total });
+
+    if (paidPortion > 0) {
+      const debitAccount = purchase.paymentMethod === 'bank' ? 'Bank' : 'Cash';
+      journalLines.push({ account: debitAccount, type: 'debit', amount: paidPortion });
+    }
+    if (purchase.balanceDue > 0) {
+      journalLines.push({ account: 'Accounts Payable', type: 'debit', amount: purchase.balanceDue });
+    }
+
+    await createJournalEntry({
+      description: `Purchase deleted ${purchase.purchaseNo} — ${purchase.supplierName}`,
+      reference: purchase.purchaseNo,
+      refType: 'refund',
+      lines: journalLines,
+      userId: req.user._id,
+    });
+
+    // 5. Delete the purchase
+    await SupplierPurchase.findByIdAndDelete(purchase._id);
+
+    res.json({ message: 'Purchase deleted', purchaseNo: purchase.purchaseNo });
+  } catch (err) {
+    console.error('Delete purchase error:', err);
+    res.status(500).json({ message: 'Failed to delete purchase', error: err.message });
+  }
+});
+
+/* ============================================================
    SUPPLIER PAYMENT
    ============================================================ */
-
-// POST /api/suppliers/:id/payment
 router.post('/:id/payment', async (req, res) => {
   try {
     const amount = Number(req.body.amount);
@@ -277,7 +364,6 @@ router.post('/:id/payment', async (req, res) => {
     supplier.payable = Math.max(0, (supplier.payable || 0) - amount);
     await supplier.save();
 
-    // Bank deduction if paid by bank
     let creditAccount = 'Cash';
     if (req.body.bankAccountId) {
       const acc = await BankAccount.findById(req.body.bankAccountId);
@@ -299,9 +385,6 @@ router.post('/:id/payment', async (req, res) => {
       }
     }
 
-    // ✅ JOURNAL ENTRY
-    // Debit: Accounts Payable (reduces liability)
-    // Credit: Cash / Bank (money out)
     await createJournalEntry({
       description: `Supplier payment — ${supplier.name}`,
       reference: supplier._id.toString(),
