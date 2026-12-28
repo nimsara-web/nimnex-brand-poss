@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
-import { Plus, Truck, Edit3, Trash2, Phone, Mail, MapPin, Package, X, DollarSign, History } from 'lucide-react';
+import { Plus, Truck, Edit3, Trash2, Phone, Mail, MapPin, Package, X, DollarSign, History, Loader2 } from 'lucide-react';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const emptyForm = { name: '', phone: '', email: '', address: '', company: '', openingPayable: '', note: '' };
@@ -15,19 +15,20 @@ export default function Suppliers() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [saving, setSaving] = useState(false);
 
-  // Purchase modal
   const [purchaseModal, setPurchaseModal] = useState(null);
   const [purchaseItems, setPurchaseItems] = useState([]);
   const [purchaseForm, setPurchaseForm] = useState({ paidAmount: '', paymentMethod: 'credit', bankAccountId: '', note: '' });
+  const [submittingPurchase, setSubmittingPurchase] = useState(false);
 
-  // Payment modal
   const [paymentModal, setPaymentModal] = useState(null);
   const [paymentForm, setPaymentForm] = useState({ amount: '', bankAccountId: '' });
+  const [submittingPayment, setSubmittingPayment] = useState(false);
 
-  // History modal
   const [historyModal, setHistoryModal] = useState(null);
   const [purchases, setPurchases] = useState([]);
+  const [deletingPurchase, setDeletingPurchase] = useState(null);
 
   const load = async () => {
     try {
@@ -48,6 +49,7 @@ export default function Suppliers() {
   const saveSupplier = async (e) => {
     e.preventDefault();
     if (!form.name.trim()) return toast.error('Name required');
+    setSaving(true);
     try {
       if (editingId) {
         await api.put(`/suppliers/${editingId}`, form);
@@ -61,6 +63,7 @@ export default function Suppliers() {
       setEditingId(null);
       load();
     } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
+    finally { setSaving(false); }
   };
 
   const openEdit = (s) => {
@@ -107,8 +110,11 @@ export default function Suppliers() {
 
   const savePurchase = async (e) => {
     e.preventDefault();
+    if (submittingPurchase) return; // ✅ Double-click block
     const validItems = purchaseItems.filter((it) => it.product && it.quantity > 0 && it.purchasePrice >= 0);
     if (validItems.length === 0) return toast.error('Add at least one product');
+
+    setSubmittingPurchase(true);
     try {
       await api.post('/suppliers/purchases', {
         supplierId: purchaseModal._id,
@@ -121,12 +127,22 @@ export default function Suppliers() {
       toast.success('Purchase recorded — stock updated');
       setPurchaseModal(null);
       load();
-    } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
+    } catch (err) {
+      if (err.response?.status === 409) {
+        toast.error(err.response.data.message, { duration: 5000 });
+      } else {
+        toast.error(err.response?.data?.message || 'Failed');
+      }
+    } finally {
+      setSubmittingPurchase(false);
+    }
   };
 
   const savePayment = async (e) => {
     e.preventDefault();
+    if (submittingPayment) return;
     if (!Number(paymentForm.amount)) return toast.error('Valid amount required');
+    setSubmittingPayment(true);
     try {
       await api.post(`/suppliers/${paymentModal._id}/payment`, {
         amount: Number(paymentForm.amount),
@@ -136,6 +152,7 @@ export default function Suppliers() {
       setPaymentModal(null);
       load();
     } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
+    finally { setSubmittingPayment(false); }
   };
 
   const openHistory = async (s) => {
@@ -144,6 +161,26 @@ export default function Suppliers() {
       const res = await api.get(`/suppliers/${s._id}/purchases`);
       setPurchases(res.data);
     } catch { setPurchases([]); }
+  };
+
+  // ✅ DELETE PURCHASE
+  const deletePurchase = async (p) => {
+    if (!confirm(`Delete purchase ${p.purchaseNo}?\n\nStock, supplier payable, bank & journal will all be reversed.`)) return;
+    setDeletingPurchase(p._id);
+    try {
+      await api.delete(`/suppliers/purchases/${p._id}`);
+      toast.success(`Purchase ${p.purchaseNo} deleted`);
+      // Refresh purchases list
+      if (historyModal) {
+        const res = await api.get(`/suppliers/${historyModal._id}/purchases`);
+        setPurchases(res.data);
+      }
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Delete failed');
+    } finally {
+      setDeletingPurchase(null);
+    }
   };
 
   const purchaseTotal = purchaseItems.reduce((s, it) => s + (Number(it.quantity) || 0) * (Number(it.purchasePrice) || 0), 0);
@@ -167,7 +204,7 @@ export default function Suppliers() {
             <p className="text-gray-400">No suppliers yet</p>
           </div>
         ) : suppliers.map((s) => (
-          <div key={s._id} className="card p-5 hover:border-electric-500/40 transition-all">
+          <div key={s._id} className="card p-5 transition-all">
             <div className="flex items-start justify-between mb-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-11 h-11 rounded-full bg-gradient-to-br from-purple-500 to-purple-700 flex items-center justify-center font-bold shrink-0">
@@ -179,8 +216,8 @@ export default function Suppliers() {
                 </div>
               </div>
               <div className="flex gap-1">
-                <button onClick={() => openEdit(s)} className="p-1.5 rounded hover:bg-navy-700 text-electric-400"><Edit3 className="w-4 h-4" /></button>
-                <button onClick={() => deleteSupplier(s._id)} className="p-1.5 rounded hover:bg-red-500/20 text-red-400"><Trash2 className="w-4 h-4" /></button>
+                <button onClick={() => openEdit(s)} className="btn-icon btn-icon-sm text-electric-400"><Edit3 className="w-4 h-4" /></button>
+                <button onClick={() => deleteSupplier(s._id)} className="btn-icon btn-icon-sm text-red-400"><Trash2 className="w-4 h-4" /></button>
               </div>
             </div>
 
@@ -196,14 +233,14 @@ export default function Suppliers() {
                 </p>
               </div>
               <div className="flex gap-1">
-                <button onClick={() => openHistory(s)} className="p-2 rounded-lg bg-navy-700 hover:bg-navy-600" title="History"><History className="w-4 h-4" /></button>
+                <button onClick={() => openHistory(s)} className="btn-icon btn-icon-sm" title="History"><History className="w-4 h-4" /></button>
                 {s.payable > 0 && (
-                  <button onClick={() => { setPaymentModal(s); setPaymentForm({ amount: '', bankAccountId: '' }); }} className="p-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400" title="Pay"><DollarSign className="w-4 h-4" /></button>
+                  <button onClick={() => { setPaymentModal(s); setPaymentForm({ amount: '', bankAccountId: '' }); }} className="btn-icon btn-icon-sm text-emerald-400" title="Pay"><DollarSign className="w-4 h-4" /></button>
                 )}
               </div>
             </div>
 
-            <button onClick={() => openPurchase(s)} className="btn-primary w-full">
+            <button onClick={() => openPurchase(s)} className="btn-primary w-full btn-sm">
               <Package className="w-4 h-4" /> Record Purchase
             </button>
           </div>
@@ -216,7 +253,7 @@ export default function Suppliers() {
           <div className="card p-6 w-full max-w-md animate-slide-up">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-xl font-bold">{editingId ? 'Edit Supplier' : 'Add Supplier'}</h3>
-              <button onClick={() => { setModalOpen(false); setEditingId(null); setForm(emptyForm); }} className="p-1 hover:bg-navy-700 rounded-lg"><X className="w-5 h-5" /></button>
+              <button onClick={() => { setModalOpen(false); setEditingId(null); setForm(emptyForm); }} className="btn-icon btn-icon-sm"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={saveSupplier} className="space-y-4">
               <div><label className="label">Name *</label><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
@@ -232,7 +269,7 @@ export default function Suppliers() {
               <div><label className="label">Note</label><input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => { setModalOpen(false); setEditingId(null); setForm(emptyForm); }} className="btn-secondary flex-1">Cancel</button>
-                <button type="submit" className="btn-primary flex-1">{editingId ? 'Update' : 'Create'}</button>
+                <button type="submit" disabled={saving} className="btn-primary flex-1">{saving ? 'Saving…' : editingId ? 'Update' : 'Create'}</button>
               </div>
             </form>
           </div>
@@ -248,7 +285,7 @@ export default function Suppliers() {
                 <h3 className="text-xl font-bold">Record Purchase</h3>
                 <p className="text-xs text-gray-400">{purchaseModal.name}</p>
               </div>
-              <button onClick={() => setPurchaseModal(null)} className="p-1 hover:bg-navy-700 rounded-lg"><X className="w-5 h-5" /></button>
+              <button onClick={() => setPurchaseModal(null)} className="btn-icon btn-icon-sm"><X className="w-5 h-5" /></button>
             </div>
 
             <form onSubmit={savePurchase} className="space-y-4">
@@ -265,7 +302,7 @@ export default function Suppliers() {
                     <button type="button" onClick={() => removePurchaseItem(idx)} className="col-span-1 p-1 text-red-400 justify-self-end"><Trash2 className="w-4 h-4" /></button>
                   </div>
                 ))}
-                <button type="button" onClick={addPurchaseItem} className="btn-secondary w-full text-xs"><Plus className="w-3 h-3" /> Add Item</button>
+                <button type="button" onClick={addPurchaseItem} className="btn-secondary w-full btn-sm"><Plus className="w-3 h-3" /> Add Item</button>
               </div>
 
               <div className="p-3 rounded-xl bg-navy-900/60 border border-navy-700 flex justify-between items-center">
@@ -301,8 +338,10 @@ export default function Suppliers() {
               <div><label className="label">Note</label><input value={purchaseForm.note} onChange={(e) => setPurchaseForm({ ...purchaseForm, note: e.target.value })} /></div>
 
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setPurchaseModal(null)} className="btn-secondary flex-1">Cancel</button>
-                <button type="submit" className="btn-primary flex-1">Save Purchase</button>
+                <button type="button" onClick={() => setPurchaseModal(null)} disabled={submittingPurchase} className="btn-secondary flex-1">Cancel</button>
+                <button type="submit" disabled={submittingPurchase} className="btn-primary flex-1">
+                  {submittingPurchase ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</> : 'Save Purchase'}
+                </button>
               </div>
             </form>
           </div>
@@ -325,15 +364,15 @@ export default function Suppliers() {
                 </select>
               </div>
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setPaymentModal(null)} className="btn-secondary flex-1">Cancel</button>
-                <button type="submit" className="btn-primary flex-1">Pay</button>
+                <button type="button" onClick={() => setPaymentModal(null)} disabled={submittingPayment} className="btn-secondary flex-1">Cancel</button>
+                <button type="submit" disabled={submittingPayment} className="btn-primary flex-1">{submittingPayment ? 'Saving…' : 'Pay'}</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* History modal */}
+      {/* History modal with delete */}
       {historyModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
           <div className="card p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto animate-slide-up">
@@ -342,14 +381,14 @@ export default function Suppliers() {
                 <h3 className="text-xl font-bold">{historyModal.name}</h3>
                 <p className="text-xs text-gray-400">Purchase History</p>
               </div>
-              <button onClick={() => setHistoryModal(null)} className="p-1 hover:bg-navy-700 rounded-lg"><X className="w-5 h-5" /></button>
+              <button onClick={() => setHistoryModal(null)} className="btn-icon btn-icon-sm"><X className="w-5 h-5" /></button>
             </div>
             {purchases.length === 0 ? (
               <p className="text-center py-8 text-gray-500">No purchases yet</p>
             ) : (
               <table className="w-full">
                 <thead className="bg-navy-900/60">
-                  <tr><th className="table-head">Purchase</th><th className="table-head">Date</th><th className="table-head text-right">Total</th><th className="table-head text-right">Paid</th><th className="table-head text-right">Due</th></tr>
+                  <tr><th className="table-head">Purchase</th><th className="table-head">Date</th><th className="table-head text-right">Total</th><th className="table-head text-right">Paid</th><th className="table-head text-right">Due</th><th className="table-head text-right">Actions</th></tr>
                 </thead>
                 <tbody>
                   {purchases.map((p) => (
@@ -359,6 +398,16 @@ export default function Suppliers() {
                       <td className="table-cell text-right">{symbol} {fmt(p.total)}</td>
                       <td className="table-cell text-right text-emerald-400">{symbol} {fmt(p.paidAmount)}</td>
                       <td className="table-cell text-right text-yellow-400">{p.balanceDue > 0 ? `${symbol} ${fmt(p.balanceDue)}` : '—'}</td>
+                      <td className="table-cell text-right">
+                        <button
+                          onClick={() => deletePurchase(p)}
+                          disabled={deletingPurchase === p._id}
+                          className="btn-icon btn-icon-sm text-red-400 disabled:opacity-50"
+                          title="Delete purchase (reverses stock, bank, journal)"
+                        >
+                          {deletingPurchase === p._id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
