@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
-import { Plus, Search, Edit3, Trash2, Package, X, Barcode as BarcodeIcon, RefreshCw } from 'lucide-react';
+import {
+  Plus, Search, Edit3, Trash2, Package, X, Barcode as BarcodeIcon,
+  RefreshCw, FolderOpen, FolderPlus, MoreVertical,
+} from 'lucide-react';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -31,9 +34,19 @@ export default function Products() {
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState({ currencySymbol: 'Rs.' });
 
+  // ✅ Category management
+  const [catModal, setCatModal] = useState(false);
+  const [catForm, setCatForm] = useState({ name: '', description: '' });
+  const [editingCatId, setEditingCatId] = useState(null);
+  const [catSaving, setCatSaving] = useState(false);
+
   const load = async () => {
     try {
-      const [p, c, s] = await Promise.all([api.get('/products'), api.get('/categories'), api.get('/settings')]);
+      const [p, c, s] = await Promise.all([
+        api.get('/products'),
+        api.get('/categories'),
+        api.get('/settings'),
+      ]);
       setProducts(p.data);
       setCategories(c.data);
       setSettings(s.data);
@@ -52,6 +65,8 @@ export default function Products() {
       (p.serialNumber || '').toLowerCase().includes(q)
     );
   }, [products, search]);
+
+  /* ===== Product CRUD ===== */
 
   const openNew = () => {
     setEditingId(null);
@@ -102,6 +117,48 @@ export default function Products() {
     catch { toast.error('Delete failed'); }
   };
 
+  /* ===== Category CRUD ===== */
+
+  const openCatModal = (cat = null) => {
+    if (cat) {
+      setEditingCatId(cat._id);
+      setCatForm({ name: cat.name || '', description: cat.description || '' });
+    } else {
+      setEditingCatId(null);
+      setCatForm({ name: '', description: '' });
+    }
+    setCatModal(true);
+  };
+
+  const saveCategory = async (e) => {
+    e.preventDefault();
+    if (!catForm.name.trim()) return toast.error('Category name required');
+    setCatSaving(true);
+    try {
+      if (editingCatId) {
+        await api.put(`/categories/${editingCatId}`, catForm);
+        toast.success('Category updated');
+      } else {
+        await api.post('/categories', catForm);
+        toast.success('Category added');
+      }
+      setCatModal(false);
+      setCatForm({ name: '', description: '' });
+      setEditingCatId(null);
+      load();
+    } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
+    finally { setCatSaving(false); }
+  };
+
+  const deleteCategory = async (cat) => {
+    if (!confirm(`Delete category "${cat.name}"?`)) return;
+    try {
+      await api.delete(`/categories/${cat._id}`);
+      toast.success('Category deleted');
+      load();
+    } catch { toast.error('Delete failed'); }
+  };
+
   const symbol = settings.currencySymbol || 'Rs.';
 
   return (
@@ -111,7 +168,18 @@ export default function Products() {
           <h2 className="page-title">Products</h2>
           <p className="text-gray-400 text-sm mt-1">Manage inventory, barcodes, and product catalog</p>
         </div>
-        <button onClick={openNew} className="btn-primary self-start sm:self-auto"><Plus className="w-4 h-4" /> Add Product</button>
+        <div className="flex gap-2 self-start sm:self-auto">
+          {/* ✅ Categories button */}
+          <button onClick={() => openCatModal()} className="btn-secondary">
+            <FolderPlus className="w-4 h-4" /> Categories
+            {categories.length > 0 && (
+              <span className="badge bg-electric-500/20 text-electric-400 ml-1">{categories.length}</span>
+            )}
+          </button>
+          <button onClick={openNew} className="btn-primary">
+            <Plus className="w-4 h-4" /> Add Product
+          </button>
+        </div>
       </div>
 
       <div className="card p-4">
@@ -147,11 +215,7 @@ export default function Products() {
                     </div>
                   </td>
                   <td className="table-cell">
-                    {p.barcode ? (
-                      <span className="font-mono text-xs text-electric-400">{p.barcode}</span>
-                    ) : (
-                      <span className="text-xs text-gray-500">—</span>
-                    )}
+                    {p.barcode ? <span className="font-mono text-xs text-electric-400">{p.barcode}</span> : <span className="text-xs text-gray-500">—</span>}
                   </td>
                   <td className="table-cell">{p.category?.name || '—'}</td>
                   <td className="table-cell text-right">{symbol} {fmt(p.purchasePrice)}</td>
@@ -161,8 +225,8 @@ export default function Products() {
                   </td>
                   <td className="table-cell text-right">
                     <div className="flex justify-end gap-1">
-                      <button onClick={() => openEdit(p)} className="p-2 rounded-lg hover:bg-navy-700 text-electric-400"><Edit3 className="w-4 h-4" /></button>
-                      <button onClick={() => remove(p)} className="p-2 rounded-lg hover:bg-red-500/20 text-red-400"><Trash2 className="w-4 h-4" /></button>
+                      <button onClick={() => openEdit(p)} className="btn-icon btn-icon-sm text-electric-400"><Edit3 className="w-4 h-4" /></button>
+                      <button onClick={() => remove(p)} className="btn-icon btn-icon-sm text-red-400"><Trash2 className="w-4 h-4" /></button>
                     </div>
                   </td>
                 </tr>
@@ -172,34 +236,20 @@ export default function Products() {
         </div>
       </div>
 
+      {/* Product modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
           <div className="card p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto animate-slide-up">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-xl font-bold">{editingId ? 'Edit Product' : 'Add Product'}</h3>
-              <button onClick={() => setModalOpen(false)} className="p-1 hover:bg-navy-700 rounded-lg"><X className="w-5 h-5" /></button>
+              <button onClick={() => setModalOpen(false)} className="btn-icon btn-icon-sm"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={save} className="space-y-4">
-              {/* Barcode field — TOP */}
               <div className="p-4 rounded-xl bg-navy-900/60 border border-electric-500/30">
-                <label className="label flex items-center gap-2">
-                  <BarcodeIcon className="w-4 h-4 text-electric-400" /> Barcode (EAN-13)
-                </label>
+                <label className="label flex items-center gap-2"><BarcodeIcon className="w-4 h-4 text-electric-400" /> Barcode (EAN-13)</label>
                 <div className="flex gap-2">
-                  <input
-                    value={form.barcode}
-                    onChange={(e) => setForm({ ...form, barcode: e.target.value })}
-                    placeholder="Scan or auto-generate"
-                    className="flex-1 font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setForm({ ...form, barcode: generateEAN13() })}
-                    className="btn-secondary"
-                    title="Generate new barcode"
-                  >
-                    <RefreshCw className="w-4 h-4" /> Generate
-                  </button>
+                  <input value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} placeholder="Scan or auto-generate" className="flex-1 font-mono" />
+                  <button type="button" onClick={() => setForm({ ...form, barcode: generateEAN13() })} className="btn-secondary"><RefreshCw className="w-4 h-4" /> Generate</button>
                 </div>
                 <p className="text-xs text-gray-500 mt-1">Scan with barcode scanner or click Generate for a new EAN-13 code</p>
               </div>
@@ -207,13 +257,30 @@ export default function Products() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div><label className="label">Product Name *</label><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. NIMNEX T-Shirt" /></div>
                 <div><label className="label">SKU</label><input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} placeholder="e.g. TS-001" /></div>
+
+                {/* ✅ Category dropdown with "No categories" hint + Add button */}
                 <div>
-                  <label className="label">Category</label>
-                  <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                    <option value="">None</option>
-                    {categories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
-                  </select>
+                  <label className="label flex items-center justify-between">
+                    <span>Category</span>
+                    <button type="button" onClick={() => openCatModal()} className="text-xs text-electric-400 hover:text-electric-300 font-semibold flex items-center gap-1">
+                      <Plus className="w-3 h-3" /> Add Category
+                    </button>
+                  </label>
+                  {categories.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-yellow-500/10 border border-yellow-500/30">
+                      <p className="text-xs text-yellow-400 mb-2">No categories yet. Create one first:</p>
+                      <button type="button" onClick={() => openCatModal()} className="btn-primary btn-sm w-full">
+                        <FolderPlus className="w-3 h-3" /> Create Category
+                      </button>
+                    </div>
+                  ) : (
+                    <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                      <option value="">— None —</option>
+                      {categories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+                    </select>
+                  )}
                 </div>
+
                 <div>
                   <label className="label">Product Type</label>
                   <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
@@ -222,6 +289,7 @@ export default function Products() {
                     <option value="tech">Tech</option>
                   </select>
                 </div>
+
                 <div><label className="label">Purchase Price ({symbol})</label><input type="number" min="0" step="0.01" value={form.purchasePrice} onChange={(e) => setForm({ ...form, purchasePrice: e.target.value })} /></div>
                 <div><label className="label">Selling Price ({symbol}) *</label><input type="number" min="0" step="0.01" required value={form.sellingPrice} onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })} /></div>
                 <div><label className="label">Stock</label><input type="number" min="0" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} /></div>
@@ -247,6 +315,90 @@ export default function Products() {
                 <button type="submit" disabled={saving} className="btn-primary flex-1">{saving ? 'Saving…' : editingId ? 'Update Product' : 'Add Product'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ✅ Category Management Modal */}
+      {catModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
+          <div className="card p-6 w-full max-w-md max-h-[90vh] overflow-y-auto animate-slide-up">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-xl font-bold flex items-center gap-2">
+                <FolderOpen className="w-5 h-5 text-electric-400" /> Categories
+              </h3>
+              <button onClick={() => { setCatModal(false); setEditingCatId(null); setCatForm({ name: '', description: '' }); }} className="btn-icon btn-icon-sm"><X className="w-5 h-5" /></button>
+            </div>
+
+            {/* Add/Edit category form */}
+            <form onSubmit={saveCategory} className="space-y-3 mb-5 p-4 rounded-xl bg-navy-900/60 border border-electric-500/30">
+              <div>
+                <label className="label">{editingCatId ? 'Edit Category' : 'New Category'}</label>
+                <input
+                  required
+                  autoFocus
+                  value={catForm.name}
+                  onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
+                  placeholder="e.g. T-Shirts, Shoes, Electronics"
+                />
+              </div>
+              <div>
+                <label className="label">Description (optional)</label>
+                <input
+                  value={catForm.description}
+                  onChange={(e) => setCatForm({ ...catForm, description: e.target.value })}
+                  placeholder="Short description"
+                />
+              </div>
+              <div className="flex gap-2">
+                {editingCatId && (
+                  <button type="button" onClick={() => { setEditingCatId(null); setCatForm({ name: '', description: '' }); }} className="btn-secondary flex-1">Cancel Edit</button>
+                )}
+                <button type="submit" disabled={catSaving} className="btn-primary flex-1">
+                  {catSaving ? 'Saving…' : editingCatId ? 'Update Category' : 'Add Category'}
+                </button>
+              </div>
+            </form>
+
+            {/* Categories list */}
+            <div>
+              <p className="text-xs uppercase tracking-wider text-gray-400 font-semibold mb-2">
+                Existing Categories ({categories.length})
+              </p>
+              {categories.length === 0 ? (
+                <div className="text-center py-8 text-gray-500 text-sm">
+                  <FolderOpen className="w-10 h-10 mx-auto mb-2 opacity-30" />
+                  No categories yet
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {categories.map((c) => (
+                    <div key={c._id} className="flex items-center justify-between p-3 rounded-xl bg-navy-900/60 border border-navy-700">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-sm truncate">{c.name}</p>
+                        {c.description && <p className="text-xs text-gray-500 truncate">{c.description}</p>}
+                      </div>
+                      <div className="flex gap-1 ml-2">
+                        <button
+                          onClick={() => openCatModal(c)}
+                          className="btn-icon btn-icon-sm text-electric-400"
+                          title="Edit"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => deleteCategory(c)}
+                          className="btn-icon btn-icon-sm text-red-400"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
